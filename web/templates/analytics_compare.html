@@ -204,6 +204,16 @@
 </div>
 {% endif %}
 
+{% macro compare_bar_delta(item) %}
+{% if item.pct is not none %}
+<span class="compare-bar-delta{% if item.pct > 0 %} compare-bar-delta--up{% elif item.pct < 0 %} compare-bar-delta--down{% endif %}">{{ format_signed_pct(item.pct) }}</span>
+{% elif item.report > 0 %}
+<span class="compare-bar-delta compare-bar-delta--up" title="У базовому періоді не було">нов.</span>
+{% else %}
+<span class="compare-bar-delta compare-bar-delta--flat">—</span>
+{% endif %}
+{% endmacro %}
+
 <div class="compare-charts-grid">
   {% if compare_total %}
   <section class="card compare-chart-card">
@@ -236,8 +246,11 @@
     <h2>Показники активності</h2>
     <div class="compare-bars">
       {% for item in compare_kpi_bars %}
-      <div class="compare-bar-row">
-        <div class="compare-bar-row__title">{{ item.label }}</div>
+      <div class="compare-bar-row compare-bar-row--delta">
+        <div class="compare-bar-row__title" title="{{ item.label }}">
+          <span class="compare-bar-row__name">{{ item.label }}</span>
+          {{ compare_bar_delta(item) }}
+        </div>
         <div class="compare-bar-row__tracks">
           <div class="compare-bar-line">
             <span class="compare-bar-line__tag compare-bar-line__tag--base">B</span>
@@ -265,8 +278,11 @@
     <h2>Продажі по торговим маркам</h2>
     <div class="compare-bars">
       {% for item in compare_brand_bars %}
-      <div class="compare-bar-row">
-        <div class="compare-bar-row__title" title="{{ item.label }}">{{ item.label }}</div>
+      <div class="compare-bar-row compare-bar-row--delta">
+        <div class="compare-bar-row__title" title="{{ item.label }}">
+          <span class="compare-bar-row__name">{{ item.label }}</span>
+          {{ compare_bar_delta(item) }}
+        </div>
         <div class="compare-bar-row__tracks">
           <div class="compare-bar-line">
             <span class="compare-bar-line__tag compare-bar-line__tag--base">B</span>
@@ -294,8 +310,11 @@
     <h2>Продажі по менеджерах</h2>
     <div class="compare-bars">
       {% for item in compare_manager_bars %}
-      <div class="compare-bar-row">
-        <div class="compare-bar-row__title" title="{{ item.label }}">{{ item.label }}</div>
+      <div class="compare-bar-row compare-bar-row--delta">
+        <div class="compare-bar-row__title" title="{{ item.label }}">
+          <span class="compare-bar-row__name">{{ item.label }}</span>
+          {{ compare_bar_delta(item) }}
+        </div>
         <div class="compare-bar-row__tracks">
           <div class="compare-bar-line">
             <span class="compare-bar-line__tag compare-bar-line__tag--base">B</span>

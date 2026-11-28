@@ -2986,11 +2986,54 @@ form.filters.filters--panelled:has(.filters__field--region) {
   align-items: center;
 }
 
+.compare-bar-row--delta {
+  grid-template-columns: minmax(9rem, 14.5rem) minmax(0, 1fr);
+}
+
+.compare-bar-delta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 3.75rem;
+  padding: 0.18rem 0.45rem;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.compare-bar-delta--up {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.compare-bar-delta--down {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.compare-bar-delta--flat {
+  color: var(--muted);
+}
+
 .compare-bar-row__title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text);
   line-height: 1.35;
+}
+
+.compare-bar-row__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3522,7 +3565,12 @@ form.filters.filters--panelled:has(.filters__field--region) {
     gap: 0.45rem;
   }
 
-  .compare-bar-row__title {
+  .compare-bar-row--delta {
+    grid-template-columns: 1fr;
+    gap: 0.45rem;
+  }
+
+  .compare-bar-row__name {
     white-space: normal;
   }
 

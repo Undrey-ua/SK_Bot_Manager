@@ -21,7 +21,7 @@ def build_compare_bar_items(
     *,
     limit: int = 10,
     exclude: frozenset[str] = frozenset({"Разом"}),
-) -> list[dict[str, float | str]]:
+) -> list[dict[str, float | str | None]]:
     filtered = [r for r in rows if r.label not in exclude and not r.detail]
     filtered.sort(
         key=lambda r: max(float(r.current), float(r.previous)),
@@ -37,7 +37,7 @@ def build_compare_bar_items(
     if max_val <= 0:
         max_val = 1.0
 
-    items: list[dict[str, float | str]] = []
+    items: list[dict[str, float | str | None]] = []
     for row in filtered:
         base = float(row.previous)
         report = float(row.current)
@@ -55,7 +55,7 @@ def build_compare_bar_items(
     return items
 
 
-def compare_kpi_bar_items(rows: list[CompareRow]) -> list[dict[str, float | str]]:
+def compare_kpi_bar_items(rows: list[CompareRow]) -> list[dict[str, float | str | None]]:
     if not rows:
         return []
 
@@ -69,7 +69,7 @@ def compare_kpi_bar_items(rows: list[CompareRow]) -> list[dict[str, float | str]
         "Кількість торгових точок, що спрацювали": "Торгові точки",
         "Кількість стендів, що спрацювали": "Стенди",
     }
-    items: list[dict[str, float | str]] = []
+    items: list[dict[str, float | str | None]] = []
     for row in rows:
         base = float(row.previous)
         report = float(row.current)
@@ -80,6 +80,7 @@ def compare_kpi_bar_items(rows: list[CompareRow]) -> list[dict[str, float | str]
                 "report": report,
                 "base_pct": base / max_val * 100,
                 "report_pct": report / max_val * 100,
+                "pct": row.pct,
             }
         )
     return items
