@@ -926,18 +926,29 @@ class AnalyticsService:
     ) -> tuple[ActivitySegmentCounts, ActivitySegmentCounts]:
         client_filters = sales_filters_to_client(filters)
         clients = await self._clients_for_stands(client_filters)
-        client_ids = [c.id for c in clients]
+        first_sale = await self._first_sale_by_client(filters)
 
         report_sales = await self._sales_in_range(report_range, filters)
         base_sales = await self._sales_in_range(base_range, filters)
         report_totals = self._sales_totals_by_client(report_sales)
         base_totals = self._sales_totals_by_client(base_sales)
 
+        base_client_ids = [
+            c.id
+            for c in clients
+            if self._client_eligible_for_period(c, base_range.end, first_sale)
+        ]
+        report_client_ids = [
+            c.id
+            for c in clients
+            if self._client_eligible_for_period(c, report_range.end, first_sale)
+        ]
+
         report_counts = count_segments(
-            client_ids, report_totals, period_kind, category_rules
+            report_client_ids, report_totals, period_kind, category_rules
         )
         base_counts = count_segments(
-            client_ids, base_totals, period_kind, category_rules
+            base_client_ids, base_totals, period_kind, category_rules
         )
         return report_counts, base_counts
 
