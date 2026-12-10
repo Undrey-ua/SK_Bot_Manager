@@ -33,6 +33,9 @@ class DbSessionMiddleware(BaseMiddleware):
             data["visit_task_type_service"] = self._container.visit_task_type_service(
                 session
             )
+            data["modular_stock_service"] = self._container.modular_stock_service(
+                session
+            )
             data["storage_service"] = self._container.storage_service
             try:
                 result = await handler(event, data)

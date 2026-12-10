@@ -52,11 +52,15 @@ def can_manage_stand_catalog(user: User) -> bool:
     return is_admin(user)
 
 
+def can_upload_modular_stock(user: User) -> bool:
+    return is_admin(user) or is_leader(user)
+
+
 def callback_allowed_for_user(user: User, callback_data: str) -> bool:
     if not is_sales_manager(user):
         return True
     if callback_data in ("menu:main",):
         return True
-    if callback_data.startswith(("reserve:", "sale:", "menu:")):
+    if callback_data.startswith(("reserve:", "sale:", "stock:", "menu:")):
         return True
     return not callback_data.startswith(SALES_MANAGER_BLOCKED_CALLBACK_PREFIXES)

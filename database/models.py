@@ -627,3 +627,36 @@ class VisitPhoto(Base):
     photo_url: Mapped[str] = mapped_column(String(1000))
 
     visit: Mapped["Visit"] = relationship(back_populates="photos")
+
+
+class ModularStockItem(Base):
+    """Залишки модульних покриттів (імпорт з Excel)."""
+
+    __tablename__ = "modular_stock_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    article_normalized: Mapped[str] = mapped_column(String(120), index=True)
+    article_display: Mapped[str] = mapped_column(String(120))
+    product_name: Mapped[str] = mapped_column(String(500))
+    stock_pcs: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0)
+    stock_sqm: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0)
+    reserve_pcs: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0)
+    reserve_sqm: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0)
+
+
+class ModularStockMeta(Base):
+    """Метадані останнього імпорту залишків (один рядок id=1)."""
+
+    __tablename__ = "modular_stock_meta"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    updated_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    updated_by_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True,
+    )
+
+    updated_by: Mapped[Optional["User"]] = relationship()

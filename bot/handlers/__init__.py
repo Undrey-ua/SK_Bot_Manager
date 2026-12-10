@@ -1,6 +1,17 @@
 from aiogram import Router
 
-from bot.handlers import admin_stands, client_form, clients, regions, reserves, sale, start, tasks, visit
+from bot.handlers import (
+    admin_stands,
+    client_form,
+    clients,
+    regions,
+    reserves,
+    sale,
+    start,
+    stock,
+    tasks,
+    visit,
+)
 
 
 def setup_routers() -> Router:
@@ -13,5 +24,6 @@ def setup_routers() -> Router:
     root.include_router(visit.router)
     root.include_router(sale.router)
     root.include_router(reserves.router)
+    root.include_router(stock.router)
     root.include_router(tasks.router)
     return root

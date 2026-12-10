@@ -12,6 +12,9 @@ def main_menu_keyboard(user: User | None = None) -> InlineKeyboardMarkup:
             InlineKeyboardButton(text="💰 Додати продаж", callback_data="sale:new"),
             InlineKeyboardButton(text="📦 Резерви", callback_data="reserve:hub"),
         )
+        builder.row(
+            InlineKeyboardButton(text="📦 Залишки", callback_data="stock:hub"),
+        )
         return builder.as_markup()
 
     builder.row(
@@ -21,6 +24,9 @@ def main_menu_keyboard(user: User | None = None) -> InlineKeyboardMarkup:
     builder.row(
         InlineKeyboardButton(text="💰 Додати продаж", callback_data="sale:new"),
         InlineKeyboardButton(text="📦 Резерви", callback_data="reserve:hub"),
+    )
+    builder.row(
+        InlineKeyboardButton(text="📦 Залишки", callback_data="stock:hub"),
     )
     tasks_label = "📝 Задачі" if user is not None and is_leader(user) else "📝 Мої завдання"
     builder.row(

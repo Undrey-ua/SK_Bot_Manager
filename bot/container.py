@@ -13,6 +13,7 @@ from bot.services.stand import StandService
 from bot.services.storage import StorageService
 from bot.services.task import TaskService
 from bot.services.user import UserService
+from bot.services.modular_stock import ModularStockService
 from bot.services.visit import VisitService
 from bot.services.visit_task_type import VisitTaskTypeService
 from config.settings import Settings, get_settings
@@ -65,6 +66,9 @@ class Container:
 
     def visit_task_type_service(self, session: AsyncSession) -> VisitTaskTypeService:
         return VisitTaskTypeService(VisitTaskTypeRepository(session))
+
+    def modular_stock_service(self, session: AsyncSession) -> ModularStockService:
+        return ModularStockService(session)
 
 
 def build_container(settings: Settings | None = None) -> Container:
