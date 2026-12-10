@@ -514,7 +514,7 @@ def register_panel_routes(
                 period_kind=compare_kind,
                 category_rules=category_rules,
             )
-            activity_base, activity_report = await service.compare_client_activity(
+            activity_report, activity_base = await service.compare_client_activity(
                 report_range,
                 base_range,
                 sales_filters,

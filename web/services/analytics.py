@@ -822,10 +822,13 @@ class AnalyticsService:
         report_totals = self._sales_totals_by_client(report_sales)
         base_totals = self._sales_totals_by_client(base_sales)
 
-        return (
-            count_segments(client_ids, report_totals, period_kind, category_rules),
-            count_segments(client_ids, base_totals, period_kind, category_rules),
+        report_counts = count_segments(
+            client_ids, report_totals, period_kind, category_rules
         )
+        base_counts = count_segments(
+            client_ids, base_totals, period_kind, category_rules
+        )
+        return report_counts, base_counts
 
     async def _all_clients_with_stands(self) -> list[Client]:
         if self._clients_with_stands is not None:
