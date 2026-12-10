@@ -51,6 +51,7 @@ from web.compare_charts import (
     compare_totals_row,
     total_bar_heights,
 )
+from web.services.client_activity_category import build_category_threshold_legend
 from web.auth import (
     assert_reserve_manage_access,
     assert_sale_manage_access,
@@ -560,6 +561,9 @@ def register_panel_routes(
                     activity_report,
                     base_label=base_range.label,
                     report_label=report_range.label,
+                ),
+                compare_category_legend=build_category_threshold_legend(
+                    compare_kind, category_rules
                 ),
                 filter_regions=filter_opts.regions,
                 filter_cities=filter_opts.cities,

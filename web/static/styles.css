@@ -2963,6 +2963,18 @@ form.filters.filters--panelled:has(.filters__field--region) {
   gap: 0.4rem;
 }
 
+.compare-chart-legend--category-thresholds {
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+.compare-chart-legend__item--threshold {
+  flex: 1 1 14rem;
+  min-width: min(100%, 12rem);
+  align-items: flex-start;
+  line-height: 1.4;
+}
+
 .compare-chart-legend__dot {
   display: inline-block;
   width: 0.65rem;

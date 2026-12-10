@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from database.models import CompareClientCategoryRule
 from web.services.client_activity_category import (
+    build_category_threshold_legend,
     category_for_quantity,
     count_segments,
 )
@@ -38,6 +39,15 @@ def test_category_month_bands():
     assert category_for_quantity(Decimal("80"), "month", rules) == "A"
     assert category_for_quantity(Decimal("10"), "month", rules) == "B"
     assert category_for_quantity(Decimal("1"), "month", rules) == "C"
+
+
+def test_category_threshold_legend_year():
+    rules = _default_rules()
+    items = build_category_threshold_legend("year", rules)
+    assert [i.category for i in items] == ["A", "B", "C"]
+    assert "500" in items[0].range_text
+    assert "250" in items[1].range_text and "499" in items[1].range_text
+    assert "250" in items[2].range_text
 
 
 def test_count_segments():

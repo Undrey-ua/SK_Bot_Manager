@@ -326,7 +326,6 @@
   {% if compare_activity_bars %}
   <section class="card compare-chart-card compare-chart-card--wide">
     <h2>Категорії торгових точок (A / B / C)</h2>
-    <p class="muted compare-brand-note">За обсягом продажів у відповідному періоді: A — найактивніші, B — помірні, C — пасивні та без продажів у діапазонах A/B.</p>
     <div class="compare-bars">
       {% for item in compare_activity_bars %}
       <div class="compare-bar-row compare-bar-row--delta">
@@ -349,11 +348,16 @@
       </div>
       {% endfor %}
     </div>
-    <div class="compare-chart-legend">
-      <span class="compare-chart-legend__item"><i class="compare-activity-dot compare-activity-dot--a"></i> Категорія A</span>
-      <span class="compare-chart-legend__item"><i class="compare-activity-dot compare-activity-dot--b"></i> Категорія B</span>
-      <span class="compare-chart-legend__item"><i class="compare-activity-dot compare-activity-dot--c"></i> Категорія C</span>
+    {% if compare_category_legend %}
+    <div class="compare-chart-legend compare-chart-legend--category-thresholds">
+      {% for item in compare_category_legend %}
+      <span class="compare-chart-legend__item compare-chart-legend__item--threshold">
+        <i class="compare-activity-dot compare-activity-dot--{{ item.category|lower }}"></i>
+        <span><strong>{{ item.category }}</strong> — {{ item.range_text }}</span>
+      </span>
+      {% endfor %}
     </div>
+    {% endif %}
   </section>
   {% endif %}
 

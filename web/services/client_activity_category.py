@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from database.models import CompareClientCategoryRule
+from web.utils import format_qty
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,63 @@ class ActivitySegmentCounts:
             return 0.0
         value = {"A": self.a, "B": self.b, "C": self.c}[category]
         return value / self.total * 100
+
+
+@dataclass(frozen=True)
+class CategoryThresholdLegendItem:
+    category: str
+    range_text: str
+
+
+def _fmt_threshold_qty(value: Decimal) -> str:
+    return format_qty(value, decimals=2)
+
+
+def build_category_threshold_legend(
+    period_kind: str,
+    rules: list[CompareClientCategoryRule],
+) -> list[CategoryThresholdLegendItem]:
+    """Тексти діапазонів A/B/C (кв. м) для легенди порівняльної аналітики."""
+
+    by_period = rules_by_period(rules).get(period_kind, {})
+    a_rule = by_period.get("A")
+    b_rule = by_period.get("B")
+    items: list[CategoryThresholdLegendItem] = []
+
+    if a_rule is not None:
+        if a_rule.max_quantity is not None:
+            a_text = (
+                f"{_fmt_threshold_qty(a_rule.min_quantity)} – "
+                f"{_fmt_threshold_qty(a_rule.max_quantity)} кв. м"
+            )
+        else:
+            a_text = f"від {_fmt_threshold_qty(a_rule.min_quantity)} кв. м"
+        items.append(CategoryThresholdLegendItem("A", a_text))
+
+    if b_rule is not None:
+        if b_rule.max_quantity is not None:
+            b_text = (
+                f"{_fmt_threshold_qty(b_rule.min_quantity)} – "
+                f"{_fmt_threshold_qty(b_rule.max_quantity)} кв. м"
+            )
+        else:
+            b_text = f"від {_fmt_threshold_qty(b_rule.min_quantity)} кв. м"
+        items.append(CategoryThresholdLegendItem("B", b_text))
+
+    if b_rule is not None:
+        c_text = (
+            f"менше {_fmt_threshold_qty(b_rule.min_quantity)} кв. м "
+            "(у т. ч. без продажів)"
+        )
+    elif a_rule is not None:
+        c_text = (
+            f"менше {_fmt_threshold_qty(a_rule.min_quantity)} кв. м "
+            "(у т. ч. без продажів)"
+        )
+    else:
+        c_text = "без продажів у діапазонах A і B"
+    items.append(CategoryThresholdLegendItem("C", c_text))
+    return items
 
 
 def rules_by_period(
