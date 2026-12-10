@@ -13,3 +13,12 @@ def stock_hub_keyboard(*, can_upload: bool) -> InlineKeyboardMarkup:
         )
     builder.row(InlineKeyboardButton(text="◀️ Меню", callback_data="menu:main"))
     return builder.as_markup()
+
+
+def stock_after_lookup_keyboard() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.row(
+        InlineKeyboardButton(text="Ще залишки", callback_data="stock:hub"),
+        InlineKeyboardButton(text="🏠 Головне меню", callback_data="menu:main"),
+    )
+    return builder.as_markup()

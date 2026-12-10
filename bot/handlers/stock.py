@@ -6,7 +6,7 @@ from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
-from bot.keyboards.stock import stock_hub_keyboard
+from bot.keyboards.stock import stock_after_lookup_keyboard, stock_hub_keyboard
 from bot.services.modular_stock import ModularStockService
 from bot.services.modular_stock_excel import ModularStockParseError
 from bot.services.modular_stock_format import format_updated_footer
@@ -106,8 +106,13 @@ async def stock_query_text(
     lines = [ln for ln in (message.text or "").splitlines() if ln.strip()]
     result = await modular_stock_service.lookup_articles(lines)
     body = modular_stock_service.format_lookup_response(result)
-    for chunk in _split_telegram_text(body):
-        await message.answer(chunk)
+    chunks = _split_telegram_text(body)
+    for index, chunk in enumerate(chunks):
+        is_last = index == len(chunks) - 1
+        await message.answer(
+            chunk,
+            reply_markup=stock_after_lookup_keyboard() if is_last else None,
+        )
 
 
 @router.message(StockStates.await_upload, F.document)

@@ -4,6 +4,7 @@ import logging
 
 from aiogram import F, Router
 from aiogram.filters import CommandStart
+from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from bot.keyboards.inline import main_menu_keyboard
@@ -37,7 +38,8 @@ async def cmd_start(message: Message, db_user: User | None) -> None:
 
 
 @router.callback_query(F.data == "menu:main")
-async def show_main_menu(callback: CallbackQuery, db_user: User) -> None:
+async def show_main_menu(callback: CallbackQuery, state: FSMContext, db_user: User) -> None:
+    await state.clear()
     await callback.answer()
     if callback.message is None:
         return
