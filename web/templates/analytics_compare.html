@@ -252,38 +252,45 @@
   {% set ad = compare_activity_detail %}
   <section class="card compare-chart-card">
     <h2>Показники активності</h2>
-    <p class="muted compare-brand-note compare-kpi-totals">Спрацювало — ТТ і стенди з продажами за період (без свотчів). Конверсія — частка спрацювавших від загальної кількості на той період.</p>
-    <div class="compare-activity-periods">
-      {% for p in [ad.base, ad.report] %}
-      <div class="compare-activity-period">
-        <h3 class="compare-activity-period__title">{{ p.label }}</h3>
-        <ul class="compare-activity-period__list">
-          <li>Всього стендів <strong>{{ p.total_stands }}</strong>, спрацювало <strong>{{ p.worked_stands }}</strong>, конверсія <strong>{{ p.conversion_stands }}%</strong></li>
-          <li>Торгових точок <strong>{{ p.total_tt }}</strong>, спрацювало <strong>{{ p.worked_tt }}</strong>, конверсія <strong>{{ p.conversion_tt }}%</strong></li>
-        </ul>
+    <div class="compare-activity-body">
+      <p class="compare-activity-hint">Спрацювало — ТТ і стенди з продажами за період (без свотчів). Конверсія — частка спрацювавших від загальної кількості на той період.</p>
+      <div class="compare-activity-periods">
+        {% for p in [ad.base, ad.report] %}
+        <div class="compare-activity-period">
+          <h3 class="compare-activity-period__title">{{ p.label }}</h3>
+          <div class="compare-activity-metric">
+            <span class="compare-activity-metric__label">Стенди</span>
+            <span class="compare-activity-metric__fraction"><strong>{{ p.worked_stands }}</strong> / {{ p.total_stands }}</span>
+            <span class="compare-activity-metric__pct">{{ p.conversion_stands }}%</span>
+          </div>
+          <div class="compare-activity-metric">
+            <span class="compare-activity-metric__label">Торгові точки</span>
+            <span class="compare-activity-metric__fraction"><strong>{{ p.worked_tt }}</strong> / {{ p.total_tt }}</span>
+            <span class="compare-activity-metric__pct">{{ p.conversion_tt }}%</span>
+          </div>
+        </div>
+        {% endfor %}
       </div>
-      {% endfor %}
+      <p class="compare-activity-deltas-title">Зміна між періодами</p>
+      <ul class="compare-activity-deltas">
+        <li class="compare-activity-delta-item">
+          <span class="compare-activity-delta-item__label">ТТ (всього)</span>
+          <span class="compare-activity-delta-item__value">{% if ad.delta_total_tt > 0 %}+{% endif %}{{ ad.delta_total_tt }}{% if ad.delta_total_tt_pct is not none %} <span class="compare-bar-delta compare-bar-delta--{% if ad.delta_total_tt_pct > 0 %}up{% elif ad.delta_total_tt_pct < 0 %}down{% else %}flat{% endif %}">{{ format_signed_pct(ad.delta_total_tt_pct) }}</span>{% endif %}</span>
+        </li>
+        <li class="compare-activity-delta-item">
+          <span class="compare-activity-delta-item__label">Стенди (всього)</span>
+          <span class="compare-activity-delta-item__value">{% if ad.delta_total_stands > 0 %}+{% endif %}{{ ad.delta_total_stands }}{% if ad.delta_total_stands_pct is not none %} <span class="compare-bar-delta compare-bar-delta--{% if ad.delta_total_stands_pct > 0 %}up{% elif ad.delta_total_stands_pct < 0 %}down{% else %}flat{% endif %}">{{ format_signed_pct(ad.delta_total_stands_pct) }}</span>{% endif %}</span>
+        </li>
+        <li class="compare-activity-delta-item">
+          <span class="compare-activity-delta-item__label">Конверсія ТТ</span>
+          <span class="compare-activity-delta-item__value"><strong>{{ "%+.1f"|format(ad.delta_conversion_tt_pp) }}</strong> п.п.</span>
+        </li>
+        <li class="compare-activity-delta-item">
+          <span class="compare-activity-delta-item__label">Конверсія стендів</span>
+          <span class="compare-activity-delta-item__value"><strong>{{ "%+.1f"|format(ad.delta_conversion_stands_pp) }}</strong> п.п.</span>
+        </li>
+      </ul>
     </div>
-    <ul class="compare-activity-deltas">
-      <li>
-        Кількість ТТ (всього):
-        <strong>{% if ad.delta_total_tt > 0 %}+{% endif %}{{ ad.delta_total_tt }}</strong>
-        {% if ad.delta_total_tt_pct is not none %}<span class="compare-bar-delta compare-bar-delta--{% if ad.delta_total_tt_pct > 0 %}up{% elif ad.delta_total_tt_pct < 0 %}down{% else %}flat{% endif %}"> ({{ format_signed_pct(ad.delta_total_tt_pct) }})</span>{% endif %}
-      </li>
-      <li>
-        Кількість стендів (всього):
-        <strong>{% if ad.delta_total_stands > 0 %}+{% endif %}{{ ad.delta_total_stands }}</strong>
-        {% if ad.delta_total_stands_pct is not none %}<span class="compare-bar-delta compare-bar-delta--{% if ad.delta_total_stands_pct > 0 %}up{% elif ad.delta_total_stands_pct < 0 %}down{% else %}flat{% endif %}"> ({{ format_signed_pct(ad.delta_total_stands_pct) }})</span>{% endif %}
-      </li>
-      <li>
-        Зміна конверсії роботи ТТ:
-        <strong>{{ "%+.1f"|format(ad.delta_conversion_tt_pp) }}</strong> п.п.
-      </li>
-      <li>
-        Зміна конверсії стендів:
-        <strong>{{ "%+.1f"|format(ad.delta_conversion_stands_pp) }}</strong> п.п.
-      </li>
-    </ul>
     <div class="compare-bars">
       {% for row in [
         ('Конверсія ТТ, %', ad.base.conversion_tt, ad.report.conversion_tt),
@@ -322,20 +329,22 @@
     <p class="muted compare-brand-note">За обсягом продажів у відповідному періоді: A — найактивніші, B — помірні, C — пасивні та без продажів у діапазонах A/B.</p>
     <div class="compare-bars">
       {% for item in compare_activity_bars %}
-      <div class="compare-bar-row">
+      <div class="compare-bar-row compare-bar-row--delta">
         <div class="compare-bar-row__title">
           <span class="compare-bar-row__name">{{ item.title }}</span>
           <span class="compare-bar-delta compare-bar-delta--flat">{{ item.total }} ТТ</span>
         </div>
-        <div class="compare-activity-stack" role="img" aria-label="Категорія A {{ item.a }}, B {{ item.b }}, C {{ item.c }}">
-          <div class="compare-activity-stack__seg compare-activity-stack__seg--a" style="width: {{ item.a_pct }}%;" title="A: {{ item.a }}"></div>
-          <div class="compare-activity-stack__seg compare-activity-stack__seg--b" style="width: {{ item.b_pct }}%;" title="B: {{ item.b }}"></div>
-          <div class="compare-activity-stack__seg compare-activity-stack__seg--c" style="width: {{ item.c_pct }}%;" title="C: {{ item.c }}"></div>
-        </div>
-        <div class="compare-activity-legend-inline">
-          <span><i class="compare-activity-dot compare-activity-dot--a"></i> A — {{ item.a }}</span>
-          <span><i class="compare-activity-dot compare-activity-dot--b"></i> B — {{ item.b }}</span>
-          <span><i class="compare-activity-dot compare-activity-dot--c"></i> C — {{ item.c }}</span>
+        <div class="compare-bar-row__tracks">
+          <div class="compare-activity-stack" role="img" aria-label="Категорія A {{ item.a }}, B {{ item.b }}, C {{ item.c }}">
+            <div class="compare-activity-stack__seg compare-activity-stack__seg--a" style="width: {{ item.a_pct }}%;" title="A: {{ item.a }}"></div>
+            <div class="compare-activity-stack__seg compare-activity-stack__seg--b" style="width: {{ item.b_pct }}%;" title="B: {{ item.b }}"></div>
+            <div class="compare-activity-stack__seg compare-activity-stack__seg--c" style="width: {{ item.c_pct }}%;" title="C: {{ item.c }}"></div>
+          </div>
+          <div class="compare-activity-legend-inline">
+            <span><i class="compare-activity-dot compare-activity-dot--a"></i> A — {{ item.a }}</span>
+            <span><i class="compare-activity-dot compare-activity-dot--b"></i> B — {{ item.b }}</span>
+            <span><i class="compare-activity-dot compare-activity-dot--c"></i> C — {{ item.c }}</span>
+          </div>
         </div>
       </div>
       {% endfor %}
