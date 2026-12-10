@@ -46,8 +46,8 @@ from web.analytics_periods import (
 from database.repositories.compare_category import CompareCategoryRuleRepository
 from web.compare_charts import (
     build_activity_stack_rows,
+    build_compare_activity_detail_view,
     build_compare_bar_items,
-    compare_kpi_bar_items,
     compare_totals_row,
     total_bar_heights,
 )
@@ -503,8 +503,8 @@ def register_panel_routes(
             compare_kpis = await service.compare_kpis(
                 report_range, base_range, sales_filters
             )
-            compare_kpi_portfolio = await service.compare_kpi_portfolio_totals(
-                sales_filters
+            compare_activity_detail = await service.compare_activity_detail(
+                report_range, base_range, sales_filters
             )
             compare_brands = await service.compare_brands(
                 report_range, base_range, sales_filters
@@ -552,8 +552,9 @@ def register_panel_routes(
                 compare_total_report_pct=compare_total_report_pct,
                 compare_brand_bars=build_compare_bar_items(compare_brands),
                 compare_manager_bars=build_compare_bar_items(compare_managers),
-                compare_kpi_bars=compare_kpi_bar_items(compare_kpis),
-                compare_kpi_portfolio=compare_kpi_portfolio,
+                compare_activity_detail=build_compare_activity_detail_view(
+                    compare_activity_detail
+                ),
                 compare_activity_bars=build_activity_stack_rows(
                     activity_base,
                     activity_report,

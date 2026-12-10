@@ -10,7 +10,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from database.models import Client, ClientStand, CompareClientCategoryRule, Sale, Stand, User, UserRole
+from database.models import (
+    Client,
+    ClientStand,
+    ClientSwatch,
+    CompareClientCategoryRule,
+    Sale,
+    Stand,
+    User,
+    UserRole,
+)
 from database.repositories.sale import SaleRepository
 from database.repositories.user import UserRepository
 from web.analytics_periods import DateRange, rolling_months_range
@@ -72,6 +81,33 @@ class CompareRow:
     detail: bool = False
     grouped: bool = False
     category: str | None = None
+
+
+@dataclass(frozen=True)
+class ActivityPeriodSnapshot:
+    label: str
+    total_tt: int
+    worked_tt: int
+    total_stands: int
+    worked_stands: int
+
+    @property
+    def conversion_tt_pct(self) -> float:
+        if self.total_tt <= 0:
+            return 0.0
+        return self.worked_tt / self.total_tt * 100
+
+    @property
+    def conversion_stands_pct(self) -> float:
+        if self.total_stands <= 0:
+            return 0.0
+        return self.worked_stands / self.total_stands * 100
+
+
+@dataclass(frozen=True)
+class CompareActivityDetail:
+    base: ActivityPeriodSnapshot
+    report: ActivityPeriodSnapshot
 
     @property
     def delta(self) -> Decimal:
@@ -732,15 +768,80 @@ class AnalyticsService:
             ),
         ]
 
-    async def compare_kpi_portfolio_totals(
+    async def _first_sale_by_client(
         self,
+        filters: SalesFilters | None,
+    ) -> dict[int, date]:
+        manager_id = filters.manager_id if filters else None
+        return await self._sales.first_sale_dates(manager_id=manager_id)
+
+    @staticmethod
+    def _client_has_equipment(client: Client) -> bool:
+        stands = AnalyticsService._count_stand_placements(client)
+        swatches = len(getattr(client, "swatch_links", None) or ())
+        return stands > 0 or swatches > 0
+
+    @classmethod
+    def _client_eligible_for_period(
+        cls,
+        client: Client,
+        period_end: date,
+        first_sale: dict[int, date],
+    ) -> bool:
+        if not cls._client_has_equipment(client):
+            return False
+        sold = first_sale.get(client.id)
+        if sold is None:
+            return True
+        return sold < period_end
+
+    async def _activity_period_snapshot(
+        self,
+        date_range: DateRange,
+        clients: list[Client],
+        first_sale: dict[int, date],
+        filters: SalesFilters | None,
+    ) -> ActivityPeriodSnapshot:
+        period_clients = [
+            c
+            for c in clients
+            if self._client_eligible_for_period(c, date_range.end, first_sale)
+        ]
+        sales = self._stand_stats_sales(
+            await self._sales_in_range(date_range, filters)
+        )
+        worked_tt = len(
+            {s.client_id for s in sales if s.quantity and s.quantity > 0}
+        )
+        worked_stands = self._count_worked_stands_from_sales(sales)
+        total_tt = len(period_clients)
+        total_stands = sum(
+            self._count_stand_placements(c) for c in period_clients
+        )
+        return ActivityPeriodSnapshot(
+            label=date_range.label,
+            total_tt=total_tt,
+            worked_tt=worked_tt,
+            total_stands=total_stands,
+            worked_stands=worked_stands,
+        )
+
+    async def compare_activity_detail(
+        self,
+        report_range: DateRange,
+        base_range: DateRange,
         filters: SalesFilters | None = None,
-    ) -> dict[str, int]:
-        """Усі діючі ТТ і встановлені стенди в межах фільтрів (не лише з продажами)."""
+    ) -> CompareActivityDetail:
         clients = await self._clients_for_stands(sales_filters_to_client(filters))
-        trade_points = len(clients)
-        stands = sum(self._count_stand_placements(c) for c in clients)
-        return {"trade_points": trade_points, "stands": stands}
+        first_sale = await self._first_sale_by_client(filters)
+        return CompareActivityDetail(
+            base=await self._activity_period_snapshot(
+                base_range, clients, first_sale, filters
+            ),
+            report=await self._activity_period_snapshot(
+                report_range, clients, first_sale, filters
+            ),
+        )
 
     async def compare_brands(
         self,
@@ -849,6 +950,7 @@ class AnalyticsService:
                 selectinload(Client.manager),
                 selectinload(Client.region),
                 selectinload(Client.stand_links).selectinload(ClientStand.stand),
+                selectinload(Client.swatch_links).selectinload(ClientSwatch.brand),
             )
         )
         self._clients_with_stands = list(result.scalars().all())

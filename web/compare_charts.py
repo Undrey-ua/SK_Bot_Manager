@@ -58,6 +58,51 @@ def build_compare_bar_items(
     return items
 
 
+def _relative_pct(previous: float | int, current: float | int) -> float | None:
+    prev = float(previous)
+    cur = float(current)
+    if prev == 0:
+        if cur == 0:
+            return 0.0
+        return None
+    return (cur - prev) / prev * 100
+
+
+def build_compare_activity_detail_view(detail) -> dict[str, object]:
+    from web.services.analytics import ActivityPeriodSnapshot, CompareActivityDetail
+
+    if not isinstance(detail, CompareActivityDetail):
+        raise TypeError("detail must be CompareActivityDetail")
+
+    def snap_row(period: ActivityPeriodSnapshot) -> dict[str, float | int | str]:
+        return {
+            "label": period.label,
+            "total_tt": period.total_tt,
+            "worked_tt": period.worked_tt,
+            "conversion_tt": round(period.conversion_tt_pct, 1),
+            "total_stands": period.total_stands,
+            "worked_stands": period.worked_stands,
+            "conversion_stands": round(period.conversion_stands_pct, 1),
+        }
+
+    base = detail.base
+    report = detail.report
+    return {
+        "base": snap_row(base),
+        "report": snap_row(report),
+        "delta_total_tt": report.total_tt - base.total_tt,
+        "delta_total_tt_pct": _relative_pct(base.total_tt, report.total_tt),
+        "delta_total_stands": report.total_stands - base.total_stands,
+        "delta_total_stands_pct": _relative_pct(base.total_stands, report.total_stands),
+        "delta_conversion_tt_pp": round(
+            report.conversion_tt_pct - base.conversion_tt_pct, 1
+        ),
+        "delta_conversion_stands_pp": round(
+            report.conversion_stands_pct - base.conversion_stands_pct, 1
+        ),
+    }
+
+
 def compare_kpi_bar_items(rows: list[CompareRow]) -> list[dict[str, float | str | None]]:
     if not rows:
         return []

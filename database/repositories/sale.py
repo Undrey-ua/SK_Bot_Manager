@@ -55,6 +55,17 @@ class SaleRepository(BaseRepository):
         await self._session.flush()
         return sale
 
+    async def first_sale_dates(
+        self,
+        *,
+        manager_id: int | None = None,
+    ) -> dict[int, date]:
+        stmt = select(Sale.client_id, func.min(Sale.sold_at)).group_by(Sale.client_id)
+        if manager_id is not None:
+            stmt = stmt.where(self._manager_scope(manager_id))
+        result = await self._session.execute(stmt)
+        return {int(client_id): sold for client_id, sold in result.all()}
+
     async def list_between(
         self,
         start: date,

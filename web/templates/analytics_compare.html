@@ -248,40 +248,62 @@
   </section>
   {% endif %}
 
-  {% if compare_kpi_bars %}
+  {% if compare_activity_detail %}
+  {% set ad = compare_activity_detail %}
   <section class="card compare-chart-card">
     <h2>Показники активності</h2>
-    {% if compare_kpi_portfolio %}
-    <p class="muted compare-brand-note compare-kpi-totals">
-      Усього у вибірці: <strong>{{ compare_kpi_portfolio.trade_points }}</strong> торгових точок,
-      <strong>{{ compare_kpi_portfolio.stands }}</strong> стендів.
-      {% if compare_kpi_bars|length >= 2 %}
-      За період звіту (<span class="nowrap">{{ report_label }}</span>) з продажів (без свотчів) спрацювало:
-      <strong>{{ compare_kpi_bars[0].report|int }}</strong> ТТ,
-      <strong>{{ compare_kpi_bars[1].report|int }}</strong> стендів;
-      за базовий (<span class="nowrap">{{ base_label }}</span>):
-      <strong>{{ compare_kpi_bars[0].base|int }}</strong> ТТ,
-      <strong>{{ compare_kpi_bars[1].base|int }}</strong> стендів.
-      {% endif %}
-    </p>
-    {% endif %}
+    <p class="muted compare-brand-note compare-kpi-totals">Спрацювало — ТТ і стенди з продажами за період (без свотчів). Конверсія — частка спрацювавших від загальної кількості на той період.</p>
+    <div class="compare-activity-periods">
+      {% for p in [ad.base, ad.report] %}
+      <div class="compare-activity-period">
+        <h3 class="compare-activity-period__title">{{ p.label }}</h3>
+        <ul class="compare-activity-period__list">
+          <li>Всього стендів <strong>{{ p.total_stands }}</strong>, спрацювало <strong>{{ p.worked_stands }}</strong>, конверсія <strong>{{ p.conversion_stands }}%</strong></li>
+          <li>Торгових точок <strong>{{ p.total_tt }}</strong>, спрацювало <strong>{{ p.worked_tt }}</strong>, конверсія <strong>{{ p.conversion_tt }}%</strong></li>
+        </ul>
+      </div>
+      {% endfor %}
+    </div>
+    <ul class="compare-activity-deltas">
+      <li>
+        Кількість ТТ (всього):
+        <strong>{% if ad.delta_total_tt > 0 %}+{% endif %}{{ ad.delta_total_tt }}</strong>
+        {% if ad.delta_total_tt_pct is not none %}<span class="compare-bar-delta compare-bar-delta--{% if ad.delta_total_tt_pct > 0 %}up{% elif ad.delta_total_tt_pct < 0 %}down{% else %}flat{% endif %}"> ({{ format_signed_pct(ad.delta_total_tt_pct) }})</span>{% endif %}
+      </li>
+      <li>
+        Кількість стендів (всього):
+        <strong>{% if ad.delta_total_stands > 0 %}+{% endif %}{{ ad.delta_total_stands }}</strong>
+        {% if ad.delta_total_stands_pct is not none %}<span class="compare-bar-delta compare-bar-delta--{% if ad.delta_total_stands_pct > 0 %}up{% elif ad.delta_total_stands_pct < 0 %}down{% else %}flat{% endif %}"> ({{ format_signed_pct(ad.delta_total_stands_pct) }})</span>{% endif %}
+      </li>
+      <li>
+        Зміна конверсії роботи ТТ:
+        <strong>{{ "%+.1f"|format(ad.delta_conversion_tt_pp) }}</strong> п.п.
+      </li>
+      <li>
+        Зміна конверсії стендів:
+        <strong>{{ "%+.1f"|format(ad.delta_conversion_stands_pp) }}</strong> п.п.
+      </li>
+    </ul>
     <div class="compare-bars">
-      {% for item in compare_kpi_bars %}
+      {% for row in [
+        ('Конверсія ТТ, %', ad.base.conversion_tt, ad.report.conversion_tt),
+        ('Конверсія стендів, %', ad.base.conversion_stands, ad.report.conversion_stands)
+      ] %}
+      {% set max_cv = [row[1], row[2], 1]|max %}
       <div class="compare-bar-row compare-bar-row--delta">
-        <div class="compare-bar-row__title" title="{{ item.label }}">
-          <span class="compare-bar-row__name">{{ item.label }}</span>
-          {{ compare_bar_delta_kpi(item) }}
+        <div class="compare-bar-row__title">
+          <span class="compare-bar-row__name">{{ row[0] }}</span>
         </div>
         <div class="compare-bar-row__tracks">
           <div class="compare-bar-line">
             <span class="compare-bar-line__tag compare-bar-line__tag--base compare-bar-line__tag--period" title="Базовий період">{{ base_label }}</span>
-            <div class="compare-bar-line__track"><div class="compare-bar-line__fill compare-bar-line__fill--base" style="width: {{ item.base_pct }}%;"></div></div>
-            <span class="compare-bar-line__val">{{ item.base|int }}</span>
+            <div class="compare-bar-line__track"><div class="compare-bar-line__fill compare-bar-line__fill--base" style="width: {{ row[1] / max_cv * 100 }}%;"></div></div>
+            <span class="compare-bar-line__val">{{ row[1] }}%</span>
           </div>
           <div class="compare-bar-line">
             <span class="compare-bar-line__tag compare-bar-line__tag--report compare-bar-line__tag--period" title="Період звіту">{{ report_label }}</span>
-            <div class="compare-bar-line__track"><div class="compare-bar-line__fill compare-bar-line__fill--report" style="width: {{ item.report_pct }}%;"></div></div>
-            <span class="compare-bar-line__val">{{ item.report|int }}</span>
+            <div class="compare-bar-line__track"><div class="compare-bar-line__fill compare-bar-line__fill--report" style="width: {{ row[2] / max_cv * 100 }}%;"></div></div>
+            <span class="compare-bar-line__val">{{ row[2] }}%</span>
           </div>
         </div>
       </div>
