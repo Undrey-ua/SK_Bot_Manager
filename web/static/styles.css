@@ -3221,6 +3221,13 @@ form.filters.filters--panelled:has(.filters__field--region) {
   vertical-align: middle;
 }
 
+.compare-pp-abbr {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.12em;
+  cursor: help;
+  font-weight: 600;
+}
+
 .compare-chart-card .compare-activity-body + .compare-bars {
   margin-top: 0.25rem;
 }
