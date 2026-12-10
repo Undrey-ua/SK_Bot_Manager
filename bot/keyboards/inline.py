@@ -10,7 +10,7 @@ def main_menu_keyboard(user: User | None = None) -> InlineKeyboardMarkup:
     if user is not None and is_sales_manager(user):
         builder.row(
             InlineKeyboardButton(text="💰 Додати продаж", callback_data="sale:new"),
-            InlineKeyboardButton(text="📦 Резерви", callback_data="reserve:hub"),
+            InlineKeyboardButton(text="⏳ Резерви", callback_data="reserve:hub"),
         )
         builder.row(
             InlineKeyboardButton(text="📦 Залишки", callback_data="stock:hub"),
@@ -23,7 +23,7 @@ def main_menu_keyboard(user: User | None = None) -> InlineKeyboardMarkup:
     )
     builder.row(
         InlineKeyboardButton(text="💰 Додати продаж", callback_data="sale:new"),
-        InlineKeyboardButton(text="📦 Резерви", callback_data="reserve:hub"),
+        InlineKeyboardButton(text="⏳ Резерви", callback_data="reserve:hub"),
     )
     builder.row(
         InlineKeyboardButton(text="📦 Залишки", callback_data="stock:hub"),
