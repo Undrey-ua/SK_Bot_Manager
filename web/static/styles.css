@@ -3065,7 +3065,7 @@ form.filters.filters--panelled:has(.filters__field--region) {
 
 .compare-bar-line {
   display: grid;
-  grid-template-columns: 1.4rem minmax(0, 1fr) minmax(4.5rem, auto);
+  grid-template-columns: minmax(5rem, max-content) minmax(0, 1fr) minmax(4.75rem, auto);
   gap: 0.5rem 0.65rem;
   align-items: center;
 }
@@ -3094,14 +3094,17 @@ form.filters.filters--panelled:has(.filters__field--region) {
 
 .compare-bar-line__tag--period {
   width: auto;
-  min-width: 2.25rem;
-  max-width: 5.75rem;
-  padding: 0 0.3rem;
-  font-size: 0.625rem;
+  min-width: 0;
+  max-width: none;
+  height: auto;
+  min-height: 1.4rem;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.6875rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  justify-content: center;
+  line-height: 1.2;
 }
 
 .compare-activity-body {
