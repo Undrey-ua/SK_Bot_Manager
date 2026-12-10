@@ -2,7 +2,7 @@
 {% block title %}{% if task_type %}Редагувати{% else %}Нова{% endif %} задача візиту — SK Bot Manager{% endblock %}
 {% block content %}
 <nav class="breadcrumb">
-  <a href="/admin/visit-tasks">Задачі візитів</a>
+  <a href="/admin/settings/visit-tasks">Задачі для візитів</a>
   <span class="breadcrumb-sep">/</span>
   <span>{% if task_type %}{{ task_type.label }}{% else %}Нова{% endif %}</span>
 </nav>
@@ -31,7 +31,7 @@
     </label>
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">{{ submit_label }}</button>
-      <a href="/admin/visit-tasks" class="btn btn-secondary">Скасувати</a>
+      <a href="/admin/settings/visit-tasks" class="btn btn-secondary">Скасувати</a>
     </div>
   </form>
 </div>

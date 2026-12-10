@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Свотчі — Налаштування{% endblock %}
+{% block content %}
+<div class="settings-layout">
+  {% include "partials/settings_nav.html" %}
+  <div>
+    <h1 class="page-title">Налаштування</h1>
+    <p class="page-subtitle">Які торгові марки можна обирати як нарізки зразків (свотчі) у картці ТТ</p>
+    <div class="card">
+      <div class="table-wrap">
+        <table class="table--darkhead">
+          <thead>
+            <tr><th>Марка</th><th>У формі клієнта</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for b in brands %}
+            <tr>
+              <td>{{ brand_label(b.name) }}</td>
+              <td>{% if b.for_swatch %}<span class="badge badge--ok">Так</span>{% else %}<span class="badge">Ні</span>{% endif %}</td>
+              <td>
+                <form method="post" action="/admin/settings/swatches/{{ b.id }}/toggle" class="sales-ledger-delete">
+                  <button type="submit" class="btn btn-secondary btn-sm">{% if b.for_swatch %}Прибрати зі списку{% else %}Додати в список{% endif %}</button>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr class="empty-row"><td colspan="3">Немає марок</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

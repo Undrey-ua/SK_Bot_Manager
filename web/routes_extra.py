@@ -763,7 +763,7 @@ def register_extra_routes(app, *, templates, get_session, require_auth, dashboar
                 form_manager_id = mgrs[0].id
         regions = await RegionRepository(session).list_by_manager(form_manager_id)
         stands = await StandRepository(session).list_active()
-        brands = await BrandRepository(session).list_active()
+        brands = await BrandRepository(session).list_active_for_swatch()
         return templates.TemplateResponse(
             request,
             "client_form.html",
@@ -863,7 +863,7 @@ def register_extra_routes(app, *, templates, get_session, require_auth, dashboar
             raise HTTPException(status_code=404)
         regions = await RegionRepository(session).list_by_manager(client.manager_id)
         stands = await StandRepository(session).list_active()
-        brands = await BrandRepository(session).list_active()
+        brands = await BrandRepository(session).list_active_for_swatch()
         selected = [link.stand_id for link in client.stand_links]
         selected_swatches = [link.brand_id for link in client.swatch_links]
         need_equipment = query_str(request, "need_equipment") == "1"

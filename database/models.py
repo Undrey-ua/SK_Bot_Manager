@@ -241,6 +241,9 @@ class Brand(Base):
     name: Mapped[str] = mapped_column(String(150), unique=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(default=0)
+    for_swatch: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true"
+    )
 
     sales: Mapped[list["Sale"]] = relationship(back_populates="brand")
     swatch_links: Mapped[list["ClientSwatch"]] = relationship(back_populates="brand")
@@ -617,6 +620,15 @@ class VisitTaskType(Base):
     label: Mapped[str] = mapped_column(String(200))
     sort_order: Mapped[int] = mapped_column(default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class CompareClientCategoryRule(Base):
+    __tablename__ = "compare_client_category_rules"
+
+    period_kind: Mapped[str] = mapped_column(String(20), primary_key=True)
+    category: Mapped[str] = mapped_column(String(1), primary_key=True)
+    min_quantity: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    max_quantity: Mapped[Optional[Decimal]] = mapped_column(Numeric(12, 2), nullable=True)
 
 
 class VisitPhoto(Base):

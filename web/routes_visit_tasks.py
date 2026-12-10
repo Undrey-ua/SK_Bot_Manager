@@ -16,7 +16,19 @@ from web.visit_task_codes import slug_visit_task_code
 
 
 def register_visit_task_routes(app, *, templates, get_session, require_auth):
-    @app.get("/admin/visit-tasks", response_class=HTMLResponse)
+    @app.get("/admin/visit-tasks")
+    async def visit_tasks_legacy_redirect() -> RedirectResponse:
+        return RedirectResponse("/admin/settings/visit-tasks", status_code=303)
+
+    @app.get("/admin/visit-tasks/new")
+    async def visit_task_new_legacy_redirect() -> RedirectResponse:
+        return RedirectResponse("/admin/settings/visit-tasks/new", status_code=303)
+
+    @app.get("/admin/visit-tasks/{type_id}/edit")
+    async def visit_task_edit_legacy_redirect(type_id: int) -> RedirectResponse:
+        return RedirectResponse(f"/admin/settings/visit-tasks/{type_id}/edit", status_code=303)
+
+    @app.get("/admin/settings/visit-tasks", response_class=HTMLResponse)
     async def visit_tasks_admin_page(
         request: Request,
         session: AsyncSession = Depends(get_session),
@@ -38,13 +50,14 @@ def register_visit_task_routes(app, *, templates, get_session, require_auth):
             "visit_task_types.html",
             page_ctx(
                 user,
-                active_nav="visit_tasks",
+                active_nav="settings",
+                settings_section="visit_tasks",
                 task_types=types,
                 usage_counts=usage,
             ),
         )
 
-    @app.get("/admin/visit-tasks/new", response_class=HTMLResponse)
+    @app.get("/admin/settings/visit-tasks/new", response_class=HTMLResponse)
     async def visit_task_new_page(
         request: Request,
         session: AsyncSession = Depends(get_session),
@@ -57,9 +70,10 @@ def register_visit_task_routes(app, *, templates, get_session, require_auth):
             "visit_task_type_form.html",
             page_ctx(
                 user,
-                active_nav="visit_tasks",
+                active_nav="settings",
+                settings_section="visit_tasks",
                 task_type=None,
-                form_action="/admin/visit-tasks/new",
+                form_action="/admin/settings/visit-tasks/new",
                 submit_label="Додати",
                 form_label="",
                 form_code="",
@@ -68,7 +82,7 @@ def register_visit_task_routes(app, *, templates, get_session, require_auth):
             ),
         )
 
-    @app.post("/admin/visit-tasks/new")
+    @app.post("/admin/settings/visit-tasks/new")
     async def visit_task_create(
         request: Request,
         session: AsyncSession = Depends(get_session),
@@ -89,9 +103,9 @@ def register_visit_task_routes(app, *, templates, get_session, require_auth):
         await repo.create(code=task_code, label=label, sort_order=sort_order)
         await refresh_visit_task_labels(session)
         await session.commit()
-        return RedirectResponse("/admin/visit-tasks", status_code=303)
+        return RedirectResponse("/admin/settings/visit-tasks", status_code=303)
 
-    @app.get("/admin/visit-tasks/{type_id}/edit", response_class=HTMLResponse)
+    @app.get("/admin/settings/visit-tasks/{type_id}/edit", response_class=HTMLResponse)
     async def visit_task_edit_page(
         request: Request,
         type_id: int,
@@ -108,9 +122,10 @@ def register_visit_task_routes(app, *, templates, get_session, require_auth):
             "visit_task_type_form.html",
             page_ctx(
                 user,
-                active_nav="visit_tasks",
+                active_nav="settings",
+                settings_section="visit_tasks",
                 task_type=row,
-                form_action=f"/admin/visit-tasks/{type_id}/edit",
+                form_action=f"/admin/settings/visit-tasks/{type_id}/edit",
                 submit_label="Зберегти",
                 form_label=row.label,
                 form_code=row.code,
@@ -119,7 +134,7 @@ def register_visit_task_routes(app, *, templates, get_session, require_auth):
             ),
         )
 
-    @app.post("/admin/visit-tasks/{type_id}/edit")
+    @app.post("/admin/settings/visit-tasks/{type_id}/edit")
     async def visit_task_edit_save(
         request: Request,
         type_id: int,
@@ -142,9 +157,9 @@ def register_visit_task_routes(app, *, templates, get_session, require_auth):
             raise HTTPException(status_code=404)
         await refresh_visit_task_labels(session)
         await session.commit()
-        return RedirectResponse("/admin/visit-tasks", status_code=303)
+        return RedirectResponse("/admin/settings/visit-tasks", status_code=303)
 
-    @app.post("/admin/visit-tasks/{type_id}/delete")
+    @app.post("/admin/settings/visit-tasks/{type_id}/delete")
     async def visit_task_delete(
         request: Request,
         type_id: int,
@@ -168,4 +183,4 @@ def register_visit_task_routes(app, *, templates, get_session, require_auth):
         await repo.delete(type_id)
         await refresh_visit_task_labels(session)
         await session.commit()
-        return RedirectResponse("/admin/visit-tasks", status_code=303)
+        return RedirectResponse("/admin/settings/visit-tasks", status_code=303)

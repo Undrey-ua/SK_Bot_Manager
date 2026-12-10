@@ -19,6 +19,14 @@ class BrandRepository(BaseRepository):
         )
         return list(result.scalars().all())
 
+    async def list_active_for_swatch(self) -> list[Brand]:
+        result = await self._session.execute(
+            select(Brand)
+            .where(Brand.is_active.is_(True), Brand.for_swatch.is_(True))
+            .order_by(Brand.sort_order, Brand.name)
+        )
+        return list(result.scalars().all())
+
     async def list_all(self) -> list[Brand]:
         result = await self._session.execute(
             select(Brand).order_by(Brand.sort_order, Brand.name)
@@ -45,5 +53,21 @@ class BrandRepository(BaseRepository):
             is_active=True,
         )
         self._session.add(brand)
+        await self._session.flush()
+        return brand
+
+    async def set_active(self, brand_id: int, is_active: bool) -> Brand | None:
+        brand = await self.get_by_id(brand_id)
+        if brand is None:
+            return None
+        brand.is_active = is_active
+        await self._session.flush()
+        return brand
+
+    async def set_for_swatch(self, brand_id: int, for_swatch: bool) -> Brand | None:
+        brand = await self.get_by_id(brand_id)
+        if brand is None:
+            return None
+        brand.for_swatch = for_swatch
         await self._session.flush()
         return brand

@@ -43,7 +43,9 @@ from web.analytics_periods import (
     quarter_range,
     year_range,
 )
+from database.repositories.compare_category import CompareCategoryRuleRepository
 from web.compare_charts import (
+    build_activity_stack_rows,
     build_compare_bar_items,
     compare_kpi_bar_items,
     compare_totals_row,
@@ -504,8 +506,20 @@ def register_panel_routes(
             compare_brands = await service.compare_brands(
                 report_range, base_range, sales_filters
             )
+            category_rules = await CompareCategoryRuleRepository(session).list_all()
             compare_clients = await service.compare_clients(
-                report_range, base_range, sales_filters
+                report_range,
+                base_range,
+                sales_filters,
+                period_kind=compare_kind,
+                category_rules=category_rules,
+            )
+            activity_base, activity_report = await service.compare_client_activity(
+                report_range,
+                base_range,
+                sales_filters,
+                period_kind=compare_kind,
+                category_rules=category_rules,
             )
             compare_total = compare_totals_row(compare_managers)
             compare_total_base_pct, compare_total_report_pct = (
@@ -536,6 +550,12 @@ def register_panel_routes(
                 compare_brand_bars=build_compare_bar_items(compare_brands),
                 compare_manager_bars=build_compare_bar_items(compare_managers),
                 compare_kpi_bars=compare_kpi_bar_items(compare_kpis),
+                compare_activity_bars=build_activity_stack_rows(
+                    activity_base,
+                    activity_report,
+                    base_label=base_range.label,
+                    report_label=report_range.label,
+                ),
                 filter_regions=filter_opts.regions,
                 filter_cities=filter_opts.cities,
                 filter_stands=filter_opts.stands,

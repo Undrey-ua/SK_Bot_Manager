@@ -7,6 +7,9 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from web.services.analytics import CompareRow
+    from web.services.client_activity_category import ActivitySegmentCounts
+else:
+    ActivitySegmentCounts = object  # noqa: N816
 
 
 def compare_totals_row(rows: list[CompareRow]) -> CompareRow | None:
@@ -91,3 +94,31 @@ def total_bar_heights(base: Decimal, report: Decimal) -> tuple[float, float]:
     report_f = float(report)
     peak = max(base_f, report_f, 1.0)
     return base_f / peak * 100, report_f / peak * 100
+
+
+def build_activity_stack_rows(
+    base,
+    report,
+    *,
+    base_label: str,
+    report_label: str,
+) -> list[dict[str, float | str | int]]:
+    """Два рядки (базовий / звіт) зі стеком A/B/C для порівняльної аналітики."""
+
+    def row(title: str, counts) -> dict[str, float | str | int]:
+        total = max(counts.total, 1)
+        return {
+            "title": title,
+            "total": counts.total,
+            "a": counts.a,
+            "b": counts.b,
+            "c": counts.c,
+            "a_pct": counts.a / total * 100,
+            "b_pct": counts.b / total * 100,
+            "c_pct": counts.c / total * 100,
+        }
+
+    return [
+        row(base_label, base),
+        row(report_label, report),
+    ]

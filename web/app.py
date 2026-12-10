@@ -839,8 +839,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     from web.routes_form_api import register_form_api_routes
+    from web.routes_settings import register_settings_routes
     from web.routes_visit_tasks import register_visit_task_routes
 
+    register_settings_routes(
+        app,
+        templates=templates,
+        get_session=get_session,
+        require_auth=require_auth,
+    )
     register_form_api_routes(
         app,
         get_session=get_session,

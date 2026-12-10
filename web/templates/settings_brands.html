@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Торгові марки — Налаштування{% endblock %}
+{% block content %}
+<div class="settings-layout">
+  {% include "partials/settings_nav.html" %}
+  <div>
+    <h1 class="page-title">Налаштування</h1>
+    <p class="page-subtitle">Марки для продажів і звітів (окремо від списку свотчів)</p>
+    <div class="card">
+      <form method="post" action="/admin/settings/brands/new" class="clients-filters" style="margin-bottom: 1rem;">
+        <label>Нова торгова марка
+          <input type="text" name="name" required maxlength="150">
+        </label>
+        <button type="submit" class="btn btn-primary btn-sm">Додати</button>
+      </form>
+      <div class="table-wrap">
+        <table class="table--darkhead">
+          <thead>
+            <tr><th>Назва</th><th>Статус</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for b in brands %}
+            <tr>
+              <td>{{ brand_label(b.name) }}</td>
+              <td>{% if b.is_active %}<span class="badge badge--ok">Активна</span>{% else %}<span class="badge">Вимкнена</span>{% endif %}</td>
+              <td>
+                <form method="post" action="/admin/settings/brands/{{ b.id }}/toggle" class="sales-ledger-delete">
+                  <button type="submit" class="btn btn-secondary btn-sm">{% if b.is_active %}Вимкнути{% else %}Увімкнути{% endif %}</button>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr class="empty-row"><td colspan="3">Немає марок</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

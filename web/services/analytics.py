@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from database.models import Client, ClientStand, Sale, Stand, User, UserRole
+from database.models import Client, ClientStand, CompareClientCategoryRule, Sale, Stand, User, UserRole
 from database.repositories.sale import SaleRepository
 from database.repositories.user import UserRepository
 from web.analytics_periods import DateRange, rolling_months_range
@@ -27,6 +27,11 @@ from bot.utils.roles import credited_manager
 from config.team import filter_regional_managers
 from utils.brand_catalog import build_brand_compare_lines, trade_mark_label
 from utils.stand_brand_match import matrix_col_key_from_name, stand_matches_brand
+from web.services.client_activity_category import (
+    ActivitySegmentCounts,
+    category_for_quantity,
+    count_segments,
+)
 
 
 @dataclass
@@ -66,6 +71,7 @@ class CompareRow:
     previous: Decimal
     detail: bool = False
     grouped: bool = False
+    category: str | None = None
 
     @property
     def delta(self) -> Decimal:
@@ -755,24 +761,70 @@ class AnalyticsService:
             )
         ]
 
+    @staticmethod
+    def _sales_totals_by_client(rows: list[Sale]) -> dict[int, Decimal]:
+        totals: dict[int, Decimal] = defaultdict(Decimal)
+        for r in rows:
+            totals[r.client_id] += r.quantity
+        return totals
+
     async def compare_clients(
         self,
         report_range: DateRange,
         base_range: DateRange,
         filters: SalesFilters | None = None,
+        *,
+        period_kind: str = "month",
+        category_rules: list[CompareClientCategoryRule] | None = None,
     ) -> list[CompareRow]:
         report_sales = await self._sales_in_range(report_range, filters)
         base_sales = await self._sales_in_range(base_range, filters)
 
-        def by_client(rows: list[Sale]) -> dict[str, Decimal]:
-            totals: dict[str, Decimal] = defaultdict(Decimal)
-            for r in rows:
-                totals[r.client.name] += r.quantity
-            return totals
+        report_by_id = self._sales_totals_by_client(report_sales)
+        base_by_id = self._sales_totals_by_client(base_sales)
 
-        return self._compare_sorted(
-            by_client(report_sales),
-            by_client(base_sales),
+        names: dict[int, str] = {}
+        for r in report_sales + base_sales:
+            names[r.client_id] = r.client.name
+
+        rows: list[CompareRow] = []
+        for client_id, label in names.items():
+            current = report_by_id.get(client_id, Decimal(0))
+            previous = base_by_id.get(client_id, Decimal(0))
+            category = None
+            if category_rules is not None:
+                category = category_for_quantity(current, period_kind, category_rules)
+            rows.append(
+                CompareRow(
+                    label=label,
+                    current=current,
+                    previous=previous,
+                    category=category,
+                )
+            )
+        return sorted(rows, key=lambda r: (r.current, r.label.lower()), reverse=True)
+
+    async def compare_client_activity(
+        self,
+        report_range: DateRange,
+        base_range: DateRange,
+        filters: SalesFilters | None = None,
+        *,
+        period_kind: str,
+        category_rules: list[CompareClientCategoryRule],
+    ) -> tuple[ActivitySegmentCounts, ActivitySegmentCounts]:
+        client_filters = sales_filters_to_client(filters)
+        clients = await self._clients_for_stands(client_filters)
+        client_ids = [c.id for c in clients]
+
+        report_sales = await self._sales_in_range(report_range, filters)
+        base_sales = await self._sales_in_range(base_range, filters)
+        report_totals = self._sales_totals_by_client(report_sales)
+        base_totals = self._sales_totals_by_client(base_sales)
+
+        return (
+            count_segments(client_ids, report_totals, period_kind, category_rules),
+            count_segments(client_ids, base_totals, period_kind, category_rules),
         )
 
     async def _all_clients_with_stands(self) -> list[Client]:
