@@ -4269,3 +4269,224 @@ body.modal-open {
   font-size: 0.875rem;
   font-weight: 600;
 }
+
+/* ——— Головна панель ——— */
+.brand--home {
+  color: inherit;
+  text-decoration: none;
+  border-radius: 10px;
+  transition: background var(--transition);
+}
+
+.brand--home:hover {
+  background: var(--sidebar-hover);
+}
+
+a.mobile-topbar__brand {
+  color: inherit;
+  text-decoration: none;
+}
+
+.home-hub {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0.25rem 0 2rem;
+}
+
+.home-hub__hero {
+  margin-bottom: 2rem;
+  padding: 1.75rem 1.85rem;
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(ellipse 80% 60% at 100% 0%, rgba(99, 102, 241, 0.14), transparent 55%),
+    radial-gradient(ellipse 60% 50% at 0% 100%, rgba(14, 165, 233, 0.1), transparent 50%),
+    var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.home-hub__eyebrow {
+  margin: 0 0 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--primary);
+}
+
+.home-hub__title {
+  margin-bottom: 0.35rem;
+}
+
+.home-hub__subtitle {
+  margin: 0;
+  max-width: 36rem;
+}
+
+.home-hub__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr));
+  gap: 1rem;
+}
+
+@media (min-width: 960px) {
+  .home-hub__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Фіксований порядок карток на головній (рядками зліва направо). */
+.home-hub-card--analytics {
+  order: 1;
+}
+
+.home-hub-card--clients {
+  order: 2;
+}
+
+.home-hub-card--pvc {
+  order: 3;
+}
+
+.home-hub-card--visits {
+  order: 4;
+}
+
+.home-hub-card--warehouse {
+  order: 5;
+}
+
+.home-hub-card--reserves {
+  order: 6;
+}
+
+.home-hub-card--tasks {
+  order: 7;
+}
+
+.home-hub-card--settings {
+  order: 8;
+}
+
+.home-hub-card--users {
+  order: 9;
+}
+
+.home-hub-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-height: 9.5rem;
+  padding: 1.2rem 1.25rem 1.15rem;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    border-color var(--transition),
+    box-shadow var(--transition),
+    transform var(--transition);
+}
+
+.home-hub-card:hover {
+  border-color: rgba(79, 70, 229, 0.35);
+  box-shadow: var(--shadow-lg);
+  transform: translateY(-2px);
+  color: var(--text);
+}
+
+.home-hub-card__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 12px;
+}
+
+.home-hub-card__icon svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.home-hub-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  flex: 1;
+  padding-right: 1.5rem;
+}
+
+.home-hub-card__title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.home-hub-card__desc {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.home-hub-card__arrow {
+  position: absolute;
+  right: 1.1rem;
+  bottom: 1.1rem;
+  display: flex;
+  opacity: 0.35;
+  transition: opacity var(--transition), transform var(--transition);
+}
+
+.home-hub-card__arrow svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.home-hub-card:hover .home-hub-card__arrow {
+  opacity: 1;
+  transform: translateX(3px);
+}
+
+.home-hub-card--indigo .home-hub-card__icon {
+  background: #eef2ff;
+  color: #4f46e5;
+}
+
+.home-hub-card--sky .home-hub-card__icon {
+  background: #e0f2fe;
+  color: #0284c7;
+}
+
+.home-hub-card--teal .home-hub-card__icon {
+  background: #ccfbf1;
+  color: #0d9488;
+}
+
+.home-hub-card--violet .home-hub-card__icon {
+  background: #ede9fe;
+  color: #7c3aed;
+}
+
+.home-hub-card--amber .home-hub-card__icon {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.home-hub-card--rose .home-hub-card__icon {
+  background: #ffe4e6;
+  color: #e11d48;
+}
+
+.home-hub-card--emerald .home-hub-card__icon {
+  background: #d1fae5;
+  color: #059669;
+}
+
+.home-hub-card--slate .home-hub-card__icon {
+  background: #f1f5f9;
+  color: #475569;
+}

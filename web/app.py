@@ -28,6 +28,7 @@ from web.auth import (
     set_session_user,
 )
 from web.deps import query_int, query_str
+from web.home_sections import build_home_sections
 from web.page_context import load_web_user, page_ctx, scoped_manager_filter
 from web.roles import (
     can_filter_managers,
@@ -278,6 +279,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return RedirectResponse("/login", status_code=303)
 
     @app.get("/", response_class=HTMLResponse)
+    async def home_page(
+        request: Request,
+        session: AsyncSession = Depends(get_session),
+        _auth: Response | None = Depends(require_auth),
+    ) -> HTMLResponse:
+        user = await load_web_user(request, session)
+        return templates.TemplateResponse(
+            request,
+            "home.html",
+            page_ctx(
+                user,
+                active_nav="home",
+                home_sections=build_home_sections(user),
+            ),
+        )
+
+    @app.get("/visits", response_class=HTMLResponse)
     async def visits_page(
         request: Request,
         session: AsyncSession = Depends(get_session),
@@ -287,7 +305,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> HTMLResponse:
         user = await load_web_user(request, session)
         if user.is_sales_manager and not nav_allowed(user, "visits"):
-            return RedirectResponse("/analytics?section=sales", status_code=303)
+            return RedirectResponse("/", status_code=303)
         require_nav(user, "visits")
         manager_id = scoped_manager_filter(user, query_int(request, "manager_id"))
         visit_type = parse_visit_type_filter(query_str(request, "visit_type"))

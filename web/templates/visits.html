@@ -28,7 +28,7 @@
   </a>
 </nav>
 
-<form class="filters filters--compact filters--toolbar visits-filters" method="get" action="/">
+<form class="filters filters--compact filters--toolbar visits-filters" method="get" action="/visits">
   {% if can_filter_managers %}
   <label class="filters__field--manager">
     Менеджер
@@ -75,7 +75,7 @@
     <div class="filters__apply">
       <button type="submit" class="btn btn-primary btn-sm">Оновити</button>
       {% if selected_period or selected_week or selected_year or selected_visit_type or (can_filter_managers and selected_manager_id) %}
-      <a href="/" class="btn btn-secondary btn-sm clients-filters__reset">Скинути</a>
+      <a href="/visits" class="btn btn-secondary btn-sm clients-filters__reset">Скинути</a>
       {% endif %}
     </div>
   </div>
@@ -137,11 +137,11 @@
 {% if total_pages > 1 %}
 <nav class="pagination">
   {% if page > 1 %}
-  <a href="/{{ visits_page_query(manager_id=selected_manager_id, visit_type=selected_visit_type, year=selected_year, period=selected_period, week=selected_week, page=page - 1) }}">←</a>
+  <a href="/visits{{ visits_page_query(manager_id=selected_manager_id, visit_type=selected_visit_type, year=selected_year, period=selected_period, week=selected_week, page=page - 1) }}">←</a>
   {% endif %}
   <span class="current">{{ page }} / {{ total_pages }}</span>
   {% if page < total_pages %}
-  <a href="/{{ visits_page_query(manager_id=selected_manager_id, visit_type=selected_visit_type, year=selected_year, period=selected_period, week=selected_week, page=page + 1) }}">→</a>
+  <a href="/visits{{ visits_page_query(manager_id=selected_manager_id, visit_type=selected_visit_type, year=selected_year, period=selected_period, week=selected_week, page=page + 1) }}">→</a>
   {% endif %}
 </nav>
 {% endif %}
