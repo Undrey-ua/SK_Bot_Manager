@@ -48,13 +48,7 @@ def build_category_threshold_legend(
     items: list[CategoryThresholdLegendItem] = []
 
     if a_rule is not None:
-        if a_rule.max_quantity is not None:
-            a_text = (
-                f"{_fmt_threshold_qty(a_rule.min_quantity)} – "
-                f"{_fmt_threshold_qty(a_rule.max_quantity)} кв. м"
-            )
-        else:
-            a_text = f"від {_fmt_threshold_qty(a_rule.min_quantity)} кв. м"
+        a_text = f"від {_fmt_threshold_qty(a_rule.min_quantity)} кв. м"
         items.append(CategoryThresholdLegendItem("A", a_text))
 
     if b_rule is not None:
@@ -97,17 +91,16 @@ def category_for_quantity(
     period_kind: str,
     rules: list[CompareClientCategoryRule],
 ) -> str:
+    """A — від порога A вгору (без стелі); B — смуга B; решта — C."""
     qty = quantity if quantity is not None else Decimal(0)
     by_period = rules_by_period(rules).get(period_kind, {})
-    for letter in ("A", "B"):
-        rule = by_period.get(letter)
-        if rule is None:
-            continue
-        if qty < rule.min_quantity:
-            continue
-        if rule.max_quantity is not None and qty > rule.max_quantity:
-            continue
-        return letter
+    a_rule = by_period.get("A")
+    b_rule = by_period.get("B")
+    if a_rule is not None and qty >= a_rule.min_quantity:
+        return "A"
+    if b_rule is not None and qty >= b_rule.min_quantity:
+        if b_rule.max_quantity is None or qty <= b_rule.max_quantity:
+            return "B"
     return "C"
 
 

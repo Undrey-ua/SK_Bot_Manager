@@ -37,8 +37,29 @@ def test_category_year_a_and_b():
 def test_category_month_bands():
     rules = _default_rules()
     assert category_for_quantity(Decimal("80"), "month", rules) == "A"
+    assert category_for_quantity(Decimal("200"), "month", rules) == "A"
     assert category_for_quantity(Decimal("10"), "month", rules) == "B"
     assert category_for_quantity(Decimal("1"), "month", rules) == "C"
+
+
+def test_category_quarter_high_volume_is_a_not_c():
+    rules = _default_rules() + [
+        CompareClientCategoryRule(
+            period_kind="quarter",
+            category="A",
+            min_quantity=Decimal("125"),
+            max_quantity=Decimal("249.99"),
+        ),
+        CompareClientCategoryRule(
+            period_kind="quarter",
+            category="B",
+            min_quantity=Decimal("50"),
+            max_quantity=Decimal("124.99"),
+        ),
+    ]
+    assert category_for_quantity(Decimal("354.200"), "quarter", rules) == "A"
+    assert category_for_quantity(Decimal("297.330"), "quarter", rules) == "A"
+    assert category_for_quantity(Decimal("100"), "quarter", rules) == "B"
 
 
 def test_category_threshold_legend_year():
