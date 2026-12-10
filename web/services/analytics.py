@@ -82,6 +82,16 @@ class CompareRow:
     grouped: bool = False
     category: str | None = None
 
+    @property
+    def delta(self) -> Decimal:
+        return self.current - self.previous
+
+    @property
+    def pct(self) -> float | None:
+        if self.previous == 0:
+            return None
+        return float(self.delta / self.previous * 100)
+
 
 @dataclass(frozen=True)
 class ActivityPeriodSnapshot:
@@ -108,16 +118,6 @@ class ActivityPeriodSnapshot:
 class CompareActivityDetail:
     base: ActivityPeriodSnapshot
     report: ActivityPeriodSnapshot
-
-    @property
-    def delta(self) -> Decimal:
-        return self.current - self.previous
-
-    @property
-    def pct(self) -> float | None:
-        if self.previous == 0:
-            return None
-        return float(self.delta / self.previous * 100)
 
 
 @dataclass

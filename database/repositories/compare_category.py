@@ -35,17 +35,15 @@ class CompareCategoryRuleRepository(BaseRepository):
         rows = list(result.scalars().all())
         if rows:
             return rows
-        for period_kind, category, min_q, max_q in DEFAULT_RULES:
-            row = CompareClientCategoryRule(
+        return [
+            CompareClientCategoryRule(
                 period_kind=period_kind,
                 category=category,
                 min_quantity=min_q,
                 max_quantity=max_q,
             )
-            self._session.add(row)
-            rows.append(row)
-        await self._session.flush()
-        return rows
+            for period_kind, category, min_q, max_q in DEFAULT_RULES
+        ]
 
     async def replace_rules(
         self,
