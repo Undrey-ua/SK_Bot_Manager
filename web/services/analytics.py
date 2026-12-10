@@ -732,6 +732,16 @@ class AnalyticsService:
             ),
         ]
 
+    async def compare_kpi_portfolio_totals(
+        self,
+        filters: SalesFilters | None = None,
+    ) -> dict[str, int]:
+        """Усі діючі ТТ і встановлені стенди в межах фільтрів (не лише з продажами)."""
+        clients = await self._clients_for_stands(sales_filters_to_client(filters))
+        trade_points = len(clients)
+        stands = sum(self._count_stand_placements(c) for c in clients)
+        return {"trade_points": trade_points, "stands": stands}
+
     async def compare_brands(
         self,
         report_range: DateRange,

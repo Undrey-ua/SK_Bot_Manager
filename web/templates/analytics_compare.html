@@ -214,6 +214,13 @@
 {% endif %}
 {% endmacro %}
 
+{% macro compare_bar_delta_kpi(item) %}
+{% set d = item.delta|default(item.report - item.base) %}
+<span class="compare-bar-delta{% if d > 0 %} compare-bar-delta--up{% elif d < 0 %} compare-bar-delta--down{% else %} compare-bar-delta--flat{% endif %}" title="Відсоток рахується від базового періоду: (звіт − база) / база">
+  {% if d > 0 %}+{{ d|int }}{% else %}{{ d|int }}{% endif %}{% if item.pct is not none %} ({{ format_signed_pct(item.pct) }}){% endif %}
+</span>
+{% endmacro %}
+
 <div class="compare-charts-grid">
   {% if compare_total %}
   <section class="card compare-chart-card">
@@ -244,21 +251,35 @@
   {% if compare_kpi_bars %}
   <section class="card compare-chart-card">
     <h2>Показники активності</h2>
+    {% if compare_kpi_portfolio %}
+    <p class="muted compare-brand-note compare-kpi-totals">
+      Усього у вибірці: <strong>{{ compare_kpi_portfolio.trade_points }}</strong> торгових точок,
+      <strong>{{ compare_kpi_portfolio.stands }}</strong> стендів.
+      {% if compare_kpi_bars|length >= 2 %}
+      За період звіту (<span class="nowrap">{{ report_label }}</span>) з продажів (без свотчів) спрацювало:
+      <strong>{{ compare_kpi_bars[0].report|int }}</strong> ТТ,
+      <strong>{{ compare_kpi_bars[1].report|int }}</strong> стендів;
+      за базовий (<span class="nowrap">{{ base_label }}</span>):
+      <strong>{{ compare_kpi_bars[0].base|int }}</strong> ТТ,
+      <strong>{{ compare_kpi_bars[1].base|int }}</strong> стендів.
+      {% endif %}
+    </p>
+    {% endif %}
     <div class="compare-bars">
       {% for item in compare_kpi_bars %}
       <div class="compare-bar-row compare-bar-row--delta">
         <div class="compare-bar-row__title" title="{{ item.label }}">
           <span class="compare-bar-row__name">{{ item.label }}</span>
-          {{ compare_bar_delta(item) }}
+          {{ compare_bar_delta_kpi(item) }}
         </div>
         <div class="compare-bar-row__tracks">
           <div class="compare-bar-line">
-            <span class="compare-bar-line__tag compare-bar-line__tag--base">B</span>
+            <span class="compare-bar-line__tag compare-bar-line__tag--base compare-bar-line__tag--period" title="Базовий період">{{ base_label }}</span>
             <div class="compare-bar-line__track"><div class="compare-bar-line__fill compare-bar-line__fill--base" style="width: {{ item.base_pct }}%;"></div></div>
             <span class="compare-bar-line__val">{{ item.base|int }}</span>
           </div>
           <div class="compare-bar-line">
-            <span class="compare-bar-line__tag compare-bar-line__tag--report">A</span>
+            <span class="compare-bar-line__tag compare-bar-line__tag--report compare-bar-line__tag--period" title="Період звіту">{{ report_label }}</span>
             <div class="compare-bar-line__track"><div class="compare-bar-line__fill compare-bar-line__fill--report" style="width: {{ item.report_pct }}%;"></div></div>
             <span class="compare-bar-line__val">{{ item.report|int }}</span>
           </div>
@@ -317,12 +338,12 @@
         </div>
         <div class="compare-bar-row__tracks">
           <div class="compare-bar-line">
-            <span class="compare-bar-line__tag compare-bar-line__tag--base">B</span>
+            <span class="compare-bar-line__tag compare-bar-line__tag--base compare-bar-line__tag--period" title="Базовий період">{{ base_label }}</span>
             <div class="compare-bar-line__track"><div class="compare-bar-line__fill compare-bar-line__fill--base" style="width: {{ item.base_pct }}%;"></div></div>
             <span class="compare-bar-line__val">{{ format_qty(item.base) }}</span>
           </div>
           <div class="compare-bar-line">
-            <span class="compare-bar-line__tag compare-bar-line__tag--report">A</span>
+            <span class="compare-bar-line__tag compare-bar-line__tag--report compare-bar-line__tag--period" title="Період звіту">{{ report_label }}</span>
             <div class="compare-bar-line__track"><div class="compare-bar-line__fill compare-bar-line__fill--report" style="width: {{ item.report_pct }}%;"></div></div>
             <span class="compare-bar-line__val">{{ format_qty(item.report) }}</span>
           </div>
@@ -349,12 +370,12 @@
         </div>
         <div class="compare-bar-row__tracks">
           <div class="compare-bar-line">
-            <span class="compare-bar-line__tag compare-bar-line__tag--base">B</span>
+            <span class="compare-bar-line__tag compare-bar-line__tag--base compare-bar-line__tag--period" title="Базовий період">{{ base_label }}</span>
             <div class="compare-bar-line__track"><div class="compare-bar-line__fill compare-bar-line__fill--base" style="width: {{ item.base_pct }}%;"></div></div>
             <span class="compare-bar-line__val">{{ format_qty(item.base) }}</span>
           </div>
           <div class="compare-bar-line">
-            <span class="compare-bar-line__tag compare-bar-line__tag--report">A</span>
+            <span class="compare-bar-line__tag compare-bar-line__tag--report compare-bar-line__tag--period" title="Період звіту">{{ report_label }}</span>
             <div class="compare-bar-line__track"><div class="compare-bar-line__fill compare-bar-line__fill--report" style="width: {{ item.report_pct }}%;"></div></div>
             <span class="compare-bar-line__val">{{ format_qty(item.report) }}</span>
           </div>

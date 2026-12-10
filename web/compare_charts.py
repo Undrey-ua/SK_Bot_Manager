@@ -81,6 +81,7 @@ def compare_kpi_bar_items(rows: list[CompareRow]) -> list[dict[str, float | str 
                 "label": short_labels.get(row.label, row.label),
                 "base": base,
                 "report": report,
+                "delta": report - base,
                 "base_pct": base / max_val * 100,
                 "report_pct": report / max_val * 100,
                 "pct": row.pct,

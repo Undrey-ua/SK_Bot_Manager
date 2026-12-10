@@ -503,6 +503,9 @@ def register_panel_routes(
             compare_kpis = await service.compare_kpis(
                 report_range, base_range, sales_filters
             )
+            compare_kpi_portfolio = await service.compare_kpi_portfolio_totals(
+                sales_filters
+            )
             compare_brands = await service.compare_brands(
                 report_range, base_range, sales_filters
             )
@@ -550,6 +553,7 @@ def register_panel_routes(
                 compare_brand_bars=build_compare_bar_items(compare_brands),
                 compare_manager_bars=build_compare_bar_items(compare_managers),
                 compare_kpi_bars=compare_kpi_bar_items(compare_kpis),
+                compare_kpi_portfolio=compare_kpi_portfolio,
                 compare_activity_bars=build_activity_stack_rows(
                     activity_base,
                     activity_report,
