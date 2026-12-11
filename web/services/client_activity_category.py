@@ -1,4 +1,4 @@
-"""Категорії активності торгових точок (A/B/C) для порівняльної аналітики."""
+"""Категорії активності торгових точок (A/B/C/X) для порівняльної аналітики."""
 
 from __future__ import annotations
 
@@ -14,15 +14,16 @@ class ActivitySegmentCounts:
     a: int
     b: int
     c: int
+    x: int
 
     @property
     def total(self) -> int:
-        return self.a + self.b + self.c
+        return self.a + self.b + self.c + self.x
 
     def pct(self, category: str) -> float:
         if self.total <= 0:
             return 0.0
-        value = {"A": self.a, "B": self.b, "C": self.c}[category]
+        value = {"A": self.a, "B": self.b, "C": self.c, "X": self.x}[category]
         return value / self.total * 100
 
 
@@ -40,7 +41,7 @@ def build_category_threshold_legend(
     period_kind: str,
     rules: list[CompareClientCategoryRule],
 ) -> list[CategoryThresholdLegendItem]:
-    """Тексти діапазонів A/B/C (кв. м) для легенди порівняльної аналітики."""
+    """Тексти діапазонів A/B/C/X (кв. м) для легенди порівняльної аналітики."""
 
     by_period = rules_by_period(rules).get(period_kind, {})
     a_rule = by_period.get("A")
@@ -63,17 +64,16 @@ def build_category_threshold_legend(
 
     if b_rule is not None:
         c_text = (
-            f"менше {_fmt_threshold_qty(b_rule.min_quantity)} кв. м "
-            "(у т. ч. без продажів)"
+            f"більше 0 і менше {_fmt_threshold_qty(b_rule.min_quantity)} кв. м"
         )
     elif a_rule is not None:
-        c_text = (
-            f"менше {_fmt_threshold_qty(a_rule.min_quantity)} кв. м "
-            "(у т. ч. без продажів)"
-        )
+        c_text = f"більше 0 і менше {_fmt_threshold_qty(a_rule.min_quantity)} кв. м"
     else:
-        c_text = "без продажів у діапазонах A і B"
+        c_text = "продажі є, але нижче порогів A і B"
     items.append(CategoryThresholdLegendItem("C", c_text))
+    items.append(
+        CategoryThresholdLegendItem("X", "0 кв. м продажів за звітний період")
+    )
     return items
 
 
@@ -91,8 +91,10 @@ def category_for_quantity(
     period_kind: str,
     rules: list[CompareClientCategoryRule],
 ) -> str:
-    """A — від порога A вгору (без стелі); B — смуга B; решта — C."""
+    """X — 0 кв. м; A — від порога A; B — смуга B; решта — C."""
     qty = quantity if quantity is not None else Decimal(0)
+    if qty <= 0:
+        return "X"
     by_period = rules_by_period(rules).get(period_kind, {})
     a_rule = by_period.get("A")
     b_rule = by_period.get("B")
@@ -110,9 +112,14 @@ def count_segments(
     period_kind: str,
     rules: list[CompareClientCategoryRule],
 ) -> ActivitySegmentCounts:
-    counts = {"A": 0, "B": 0, "C": 0}
+    counts = {"A": 0, "B": 0, "C": 0, "X": 0}
     for client_id in client_ids:
         qty = totals_by_client.get(client_id, Decimal(0))
         cat = category_for_quantity(qty, period_kind, rules)
         counts[cat] += 1
-    return ActivitySegmentCounts(a=counts["A"], b=counts["B"], c=counts["C"])
+    return ActivitySegmentCounts(
+        a=counts["A"],
+        b=counts["B"],
+        c=counts["C"],
+        x=counts["X"],
+    )

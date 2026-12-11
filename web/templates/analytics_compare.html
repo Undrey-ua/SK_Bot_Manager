@@ -325,7 +325,7 @@
 
   {% if compare_activity_bars %}
   <section class="card compare-chart-card compare-chart-card--wide">
-    <h2>Категорії торгових точок (A / B / C)</h2>
+    <h2>Категорії торгових точок (A / B / C / X)</h2>
     <div class="compare-bars">
       {% for item in compare_activity_bars %}
       <div class="compare-bar-row compare-bar-row--delta">
@@ -334,15 +334,17 @@
           <span class="compare-bar-delta compare-bar-delta--flat">{{ item.total }} ТТ</span>
         </div>
         <div class="compare-bar-row__tracks">
-          <div class="compare-activity-stack" role="img" aria-label="Категорія A {{ item.a }}, B {{ item.b }}, C {{ item.c }}">
+          <div class="compare-activity-stack" role="img" aria-label="Категорія A {{ item.a }}, B {{ item.b }}, C {{ item.c }}, X {{ item.x }}">
             <div class="compare-activity-stack__seg compare-activity-stack__seg--a" style="width: {{ item.a_pct }}%;" title="A: {{ item.a }}"></div>
             <div class="compare-activity-stack__seg compare-activity-stack__seg--b" style="width: {{ item.b_pct }}%;" title="B: {{ item.b }}"></div>
             <div class="compare-activity-stack__seg compare-activity-stack__seg--c" style="width: {{ item.c_pct }}%;" title="C: {{ item.c }}"></div>
+            <div class="compare-activity-stack__seg compare-activity-stack__seg--x" style="width: {{ item.x_pct }}%;" title="X: {{ item.x }}"></div>
           </div>
           <div class="compare-activity-legend-inline">
             <span><i class="compare-activity-dot compare-activity-dot--a"></i> A — {{ item.a }}</span>
             <span><i class="compare-activity-dot compare-activity-dot--b"></i> B — {{ item.b }}</span>
             <span><i class="compare-activity-dot compare-activity-dot--c"></i> C — {{ item.c }}</span>
+            <span><i class="compare-activity-dot compare-activity-dot--x"></i> X — {{ item.x }}</span>
           </div>
         </div>
       </div>

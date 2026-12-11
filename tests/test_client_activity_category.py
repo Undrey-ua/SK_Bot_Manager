@@ -32,6 +32,7 @@ def test_category_year_a_and_b():
     assert category_for_quantity(Decimal("600"), "year", rules) == "A"
     assert category_for_quantity(Decimal("300"), "year", rules) == "B"
     assert category_for_quantity(Decimal("100"), "year", rules) == "C"
+    assert category_for_quantity(Decimal("0"), "year", rules) == "X"
 
 
 def test_category_month_bands():
@@ -65,10 +66,11 @@ def test_category_quarter_high_volume_is_a_not_c():
 def test_category_threshold_legend_year():
     rules = _default_rules()
     items = build_category_threshold_legend("year", rules)
-    assert [i.category for i in items] == ["A", "B", "C"]
+    assert [i.category for i in items] == ["A", "B", "C", "X"]
     assert "500" in items[0].range_text
     assert "250" in items[1].range_text and "499" in items[1].range_text
     assert "250" in items[2].range_text
+    assert "0 кв. м" in items[3].range_text
 
 
 def test_count_segments():
@@ -77,4 +79,5 @@ def test_count_segments():
     counts = count_segments([1, 2, 3], totals, "month", rules)
     assert counts.a == 1
     assert counts.b == 1
-    assert counts.c == 1
+    assert counts.c == 0
+    assert counts.x == 1

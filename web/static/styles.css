@@ -3302,6 +3302,10 @@ form.filters.filters--panelled:has(.filters__field--region) {
   background: #94a3b8;
 }
 
+.compare-activity-stack__seg--x {
+  background: #f87171;
+}
+
 .compare-activity-dot {
   display: inline-block;
   width: 10px;
@@ -3321,6 +3325,10 @@ form.filters.filters--panelled:has(.filters__field--region) {
 
 .compare-activity-dot--c {
   background: #94a3b8;
+}
+
+.compare-activity-dot--x {
+  background: #f87171;
 }
 
 .compare-activity-legend-inline {
@@ -3357,6 +3365,33 @@ form.filters.filters--panelled:has(.filters__field--region) {
 .activity-cat--c {
   background: #f1f5f9;
   color: #475569;
+}
+
+.activity-cat--x {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.settings-category-x {
+  margin-top: 1rem;
+}
+
+.settings-category-x__title {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.settings-category-x__text {
+  margin: 0 0 0.75rem;
+  max-width: 42rem;
+}
+
+.settings-category-x__badge {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.9375rem;
 }
 
 .settings-layout {

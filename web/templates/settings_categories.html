@@ -5,7 +5,7 @@
   {% include "partials/settings_nav.html" %}
   <div>
     <h1 class="page-title">Налаштування</h1>
-    <p class="page-subtitle">Пороги категорій A і B (кв. м) за типом періоду в порівняльній аналітиці. Усі інші — категорія C.</p>
+    <p class="page-subtitle">Пороги категорій A і B (кв. м) за типом періоду в порівняльній аналітиці. Категорія C — продажі нижче мінімуму B; X — нуль за звітний період (автоматично).</p>
     {% if saved %}<p class="form-banner form-banner--ok">Збережено.</p>{% endif %}
     <div class="card">
       <form method="post" action="/admin/settings/categories">
@@ -41,6 +41,16 @@
           <button type="submit" class="btn btn-primary">Зберегти</button>
         </div>
       </form>
+    </div>
+    <div class="card settings-category-x">
+      <h2 class="settings-category-x__title">Категорія X</h2>
+      <p class="muted settings-category-x__text">
+        Торгові точки з <strong>0 кв. м</strong> продажів у <strong>звітному</strong> періоді порівняння. Пороги не редагуються — застосовується автоматично поряд із A, B і C.
+      </p>
+      <p class="settings-category-x__badge">
+        <span class="activity-cat activity-cat--x">X</span>
+        <span>0 кв. м за звітний період</span>
+      </p>
     </div>
   </div>
 </div>

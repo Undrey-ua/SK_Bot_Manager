@@ -84,10 +84,13 @@ def register_settings_routes(app, *, templates, get_session, require_auth):
         for pk, cat, min_raw, max_raw in zip(
             period_kind, category, min_quantity, max_values, strict=True
         ):
+            letter = cat.strip().upper()
+            if letter not in {"A", "B"}:
+                continue
             parsed.append(
                 (
                     pk.strip(),
-                    cat.strip().upper(),
+                    letter,
                     _parse_decimal(min_raw) or Decimal(0),
                     _parse_decimal(max_raw),
                 )
