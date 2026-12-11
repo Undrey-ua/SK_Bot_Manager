@@ -4314,6 +4314,14 @@ body.modal-open {
   font-weight: 600;
 }
 
+#no-equipment-modal .modal__dialog {
+  width: min(100%, 520px);
+}
+
+#no-equipment-modal .modal__actions {
+  flex-wrap: wrap;
+}
+
 /* ——— Головна панель ——— */
 .brand--home {
   color: inherit;

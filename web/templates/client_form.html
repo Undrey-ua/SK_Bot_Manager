@@ -28,6 +28,7 @@
   <p class="muted client-form-hint">Стенди та свотчі необовʼязкові. Додайте обладнання пізніше, щоб перевести в діючих клієнтів.</p>
   {% endif %}
   <p class="muted client-form-hint">Загальне фото ТТ і контакти доступні лише в веб-панелі (у Telegram-боті без змін).</p>
+  {% set draft = form_draft if form_draft is defined and form_draft else none %}
   <form method="post" action="{{ form_action }}" class="client-web-form" enctype="multipart/form-data">
     {% if is_admin and form_managers %}
     <label>Менеджер
@@ -43,29 +44,29 @@
     <input type="hidden" name="form_manager_id" value="{{ form_manager_id }}">
     {% endif %}
     <label>Назва (ТТ)
-      <input type="text" name="name" required value="{% if client %}{{ client.name }}{% endif %}">
+      <input type="text" name="name" required value="{% if draft %}{{ draft.name }}{% elif client %}{{ client.name }}{% endif %}">
     </label>
     <label>Юридична назва (ТОВ / ФОП)
-      <input type="text" name="legal_name" value="{% if client and client.legal_name %}{{ client.legal_name }}{% endif %}" placeholder="ТОВ «Приклад»">
+      <input type="text" name="legal_name" value="{% if draft %}{{ draft.legal_name }}{% elif client and client.legal_name %}{{ client.legal_name }}{% endif %}" placeholder="ТОВ «Приклад»">
     </label>
     <label>Область
       <select name="region_id" required>
         {% for r in regions %}
-        <option value="{{ r.id }}" {% if client and client.region_id == r.id %}selected{% endif %}>{{ r.name }}</option>
+        <option value="{{ r.id }}" {% if draft and draft.region_id == r.id %}selected{% elif not draft and client and client.region_id == r.id %}selected{% endif %}>{{ r.name }}</option>
         {% endfor %}
       </select>
     </label>
     <label>Адреса
-      <input type="text" name="address" required value="{% if client %}{{ client.address }}{% endif %}">
+      <input type="text" name="address" required value="{% if draft %}{{ draft.address }}{% elif client %}{{ client.address }}{% endif %}">
     </label>
     <label>Місто
-      <input type="text" name="city" value="{% if client and client.city %}{{ client.city }}{% endif %}" placeholder="Житомир">
+      <input type="text" name="city" value="{% if draft %}{{ draft.city }}{% elif client and client.city %}{{ client.city }}{% endif %}" placeholder="Житомир">
     </label>
     <label>Контакти
-      <textarea name="contacts" rows="3" placeholder="Телефон, email, контактна особа…">{% if client and client.contacts %}{{ client.contacts }}{% endif %}</textarea>
+      <textarea name="contacts" rows="3" placeholder="Телефон, email, контактна особа…">{% if draft %}{{ draft.contacts }}{% elif client and client.contacts %}{{ client.contacts }}{% endif %}</textarea>
     </label>
     <label>Коментар
-      <textarea name="comment" rows="2">{% if client and client.comment %}{{ client.comment }}{% endif %}</textarea>
+      <textarea name="comment" rows="2">{% if draft %}{{ draft.comment }}{% elif client and client.comment %}{{ client.comment }}{% endif %}</textarea>
     </label>
     <div class="client-cover-field">
       <span class="client-cover-field__label">Загальне фото торгової точки</span>
@@ -110,7 +111,34 @@
       <button type="submit" class="btn btn-primary">{{ submit_label }}</button>
       <a href="{% if client %}/clients/{{ client.id }}{% elif is_pvc_form %}{% if is_potential_form %}/clients/pvc/potential{% else %}/clients/pvc{% endif %}{% elif is_potential_form %}/clients/potential{% else %}/clients{% endif %}" class="btn btn-secondary">Скасувати</a>
     </div>
+    {% if no_equipment_choice %}
+    <div class="modal" id="no-equipment-modal">
+      <div class="modal__backdrop"></div>
+      <div class="modal__dialog" role="dialog" aria-labelledby="no-equipment-title" aria-modal="true">
+        <header class="modal__header">
+          <h2 id="no-equipment-title">Клієнт не має обладнання</h2>
+        </header>
+        <p class="muted">Щоб залишити картку серед діючих клієнтів, додайте стенд або свотч. Або перемістіть клієнта в список потенційних.</p>
+        <div class="modal__actions">
+          <button type="button" class="btn btn-primary" id="no-equipment-add">Додати обладнання</button>
+          <button type="submit" class="btn btn-secondary" name="move_to_potential" value="1">Перемістити клієнта в список потенційних</button>
+        </div>
+      </div>
+    </div>
+    {% endif %}
   </form>
 </div>
 </div>
+{% endblock %}
+{% block scripts %}
+{% if no_equipment_choice %}
+<script>
+  document.body.classList.add("modal-open");
+  document.getElementById("no-equipment-add")?.addEventListener("click", function () {
+    document.getElementById("no-equipment-modal")?.remove();
+    document.body.classList.remove("modal-open");
+    document.querySelector(".stands-picker")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+</script>
+{% endif %}
 {% endblock %}

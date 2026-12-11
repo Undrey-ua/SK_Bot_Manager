@@ -906,6 +906,7 @@ def register_extra_routes(app, *, templates, get_session, require_auth, dashboar
         swatch_brand_id: list[int] = Form(default=[]),
         cover_photo: UploadFile | None = File(None),
         remove_photo: str = Form(""),
+        move_to_potential: str = Form(""),
     ):
         user = await load_web_user(request, session)
         require_nav(user, "clients")
@@ -917,10 +918,45 @@ def register_extra_routes(app, *, templates, get_session, require_auth, dashboar
             raise HTTPException(status_code=404)
         stand_ids = stand_id
         swatch_brand_ids = swatch_brand_id
-        if not stand_ids and not swatch_brand_ids and not (client and (client.is_potential or client.is_pvc)):
-            raise HTTPException(
-                status_code=400,
-                detail="Оберіть хоча б один стенд або свотч",
+        wants_potential = move_to_potential.strip() in ("1", "true", "yes", "on")
+        missing_equipment = not stand_ids and not swatch_brand_ids
+        if (
+            missing_equipment
+            and not client.is_pvc
+            and not client.is_potential
+            and not wants_potential
+        ):
+            regions = await RegionRepository(session).list_by_manager(client.manager_id)
+            stands = await StandRepository(session).list_active()
+            brands = await BrandRepository(session).list_active_for_swatch()
+            return templates.TemplateResponse(
+                request,
+                "client_form.html",
+                page_ctx(
+                    user,
+                    active_nav="clients",
+                    clients_subsection="active",
+                    is_pvc_section=False,
+                    is_pvc_form=False,
+                    client=client,
+                    regions=regions,
+                    stands=stands,
+                    brands=brands,
+                    selected_stand_ids=[],
+                    selected_swatch_brand_ids=[],
+                    form_action=f"/clients/{client_id}/edit",
+                    submit_label="Зберегти",
+                    form_draft={
+                        "name": name,
+                        "legal_name": legal_name,
+                        "region_id": region_id,
+                        "address": address,
+                        "city": city,
+                        "contacts": contacts,
+                        "comment": comment,
+                    },
+                    no_equipment_choice=True,
+                ),
             )
         region = await RegionRepository(session).get_by_id(region_id)
         if region is None or region.manager_id != client.manager_id:
@@ -944,12 +980,12 @@ def register_extra_routes(app, *, templates, get_session, require_auth, dashboar
             except StorageError:
                 pass
 
-        is_potential = client.is_potential if client.is_pvc else not (stand_ids or swatch_brand_ids)
-        if is_potential and not client.is_potential and not client.is_pvc:
-            raise HTTPException(
-                status_code=400,
-                detail="Для діючого клієнта потрібен хоча б один стенд або свотч",
-            )
+        if client.is_pvc:
+            is_potential = client.is_potential
+        elif missing_equipment:
+            is_potential = client.is_potential or wants_potential
+        else:
+            is_potential = False
 
         await ClientRepository(session).update(
             client_id,
@@ -967,6 +1003,8 @@ def register_extra_routes(app, *, templates, get_session, require_auth, dashboar
             is_potential=is_potential,
         )
         await session.commit()
+        if wants_potential and not client.is_pvc:
+            return RedirectResponse("/clients/potential?demoted=1", status_code=303)
         return RedirectResponse(f"/clients/{client_id}", status_code=303)
 
     @app.post("/clients/{client_id}/promote")
