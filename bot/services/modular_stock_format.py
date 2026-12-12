@@ -31,9 +31,9 @@ def format_sqm(value: Decimal) -> str:
 def format_stock_block(item: ModularStockItem) -> str:
     free_pcs = item.stock_pcs - item.reserve_pcs
     free_sqm = item.stock_sqm - item.reserve_sqm
-    title = item.article_display
+    title = stock_line_title(item.article_display, item.product_name)
     lines = [
-        f"📦 <b>{title}</b> — {item.product_name[:200]}",
+        f"📦 <b>{title[:200]}</b>",
         "",
         "<b>Залишок:</b>",
         f"• {format_pcs(item.stock_pcs)} шт.",
@@ -81,6 +81,15 @@ def _strip_technical_suffix(name: str) -> str:
     cleaned = _SIZE_SUFFIX_RE.sub("", name).strip(" ,;—-")
     cleaned = _PACK_SUFFIX_RE.sub("", cleaned).strip(" ,;—-")
     return cleaned
+
+
+def stock_line_title(article: str, product_name: str) -> str:
+    """Артикул один раз і назва без повтору артикула на початку."""
+    article = (article or "").strip()
+    name = _strip_leading_article((product_name or "").strip(), article)
+    if article and name:
+        return f"{article} — {name}"
+    return article or name
 
 
 def format_stock_reserve_material(article: str, product_name: str) -> str:

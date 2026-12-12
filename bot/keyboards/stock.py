@@ -1,6 +1,8 @@
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+from bot.services.modular_stock_format import stock_line_title
+
 
 def stock_hub_keyboard(*, can_upload: bool) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
@@ -31,7 +33,10 @@ def stock_after_lookup_keyboard(*, can_reserve: bool = False) -> InlineKeyboardM
 def stock_reserve_pick_keyboard(items: list[dict[str, str]]) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     for index, item in enumerate(items[:30]):
-        label = f"{item.get('article', '')} {item.get('name', '')}".strip()
+        label = stock_line_title(
+            str(item.get("article") or ""),
+            str(item.get("name") or ""),
+        )
         builder.row(
             InlineKeyboardButton(
                 text=label[:60] or f"Позиція {index + 1}",

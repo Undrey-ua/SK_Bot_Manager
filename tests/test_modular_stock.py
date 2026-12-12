@@ -6,7 +6,10 @@ import unittest
 from decimal import Decimal
 from pathlib import Path
 
-from bot.services.modular_stock_format import format_stock_reserve_material
+from bot.services.modular_stock_format import (
+    format_stock_reserve_material,
+    stock_line_title,
+)
 from bot.services.modular_stock_article import (
     normalize_article,
     parse_user_article_line,
@@ -32,6 +35,15 @@ class TestStockReserveMaterial(unittest.TestCase):
                 "(0,30 мм/32 кл; 12 шт./2,61 м2)",
             ),
             "03826 Acoustic Solida Traditional Oak",
+        )
+
+    def test_stock_line_does_not_repeat_article(self) -> None:
+        self.assertEqual(
+            stock_line_title(
+                "03826",
+                "03826 Acoustic Solida Traditional Oak 1219 x 178 x 4мм",
+            ),
+            "03826 — Acoustic Solida Traditional Oak 1219 x 178 x 4мм",
         )
 
     def test_article_only(self) -> None:
