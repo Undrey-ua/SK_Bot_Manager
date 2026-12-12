@@ -45,6 +45,15 @@ def format_stock_block(item: ModularStockItem) -> str:
     return "\n".join(lines)
 
 
+def format_stock_reserve_material(article: str, product_name: str) -> str:
+    """Артикул і повне найменування для тексту резерву."""
+    article = (article or "").strip()
+    name = (product_name or "").strip()
+    if article and name:
+        return f"{article} — {name}"
+    return article or name
+
+
 def format_not_found(display_article: str) -> str:
     return f"❌ <b>{display_article}</b> — артикул не знайдено."
 

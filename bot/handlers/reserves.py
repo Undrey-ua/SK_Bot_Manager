@@ -198,6 +198,16 @@ async def reserve_pick_client(
         await callback.answer("Клієнта не знайдено", show_alert=True)
         return
     await state.update_data(client_id=client.id, client_name=client.name)
+    data = await state.get_data()
+    material = str(data.get("material") or "").strip()
+    if data.get("from_stock") and material:
+        await state.set_state(ReserveStates.enter_quantity)
+        await callback.message.edit_text(
+            f"Клієнт: <b>{html_text(client.name)}</b>\n"
+            f"Матеріал: {html_text(material)}\n\n"
+            "Введіть кількість (кв. м), наприклад <code>12.5</code>:",
+        )
+        return
     await state.set_state(ReserveStates.enter_material)
     await callback.message.edit_text(
         f"Клієнт: <b>{client.name}</b>\n\nВведіть матеріал (довільний текст):",

@@ -6,6 +6,7 @@ import unittest
 from decimal import Decimal
 from pathlib import Path
 
+from bot.services.modular_stock_format import format_stock_reserve_material
 from bot.services.modular_stock_article import (
     normalize_article,
     parse_user_article_line,
@@ -14,6 +15,17 @@ from bot.services.modular_stock_excel import parse_modular_stock_xls
 
 ROOT = Path(__file__).resolve().parents[1]
 XLS_PATH = ROOT / "Залишки модульних покриттів.xls"
+
+
+class TestStockReserveMaterial(unittest.TestCase):
+    def test_article_and_full_name(self) -> None:
+        self.assertEqual(
+            format_stock_reserve_material("3161-4036", "Novocore Oak"),
+            "3161-4036 — Novocore Oak",
+        )
+
+    def test_article_only(self) -> None:
+        self.assertEqual(format_stock_reserve_material("22212", "  "), "22212")
 
 
 class TestArticleNormalization(unittest.TestCase):

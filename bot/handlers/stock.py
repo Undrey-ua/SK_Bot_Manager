@@ -6,13 +6,25 @@ from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
-from bot.keyboards.stock import stock_after_lookup_keyboard, stock_hub_keyboard
+from bot.keyboards.inline import main_menu_keyboard
+from bot.keyboards.reserves import reserves_regions_keyboard
+from bot.keyboards.stock import (
+    stock_after_lookup_keyboard,
+    stock_hub_keyboard,
+    stock_reserve_pick_keyboard,
+)
 from bot.services.modular_stock import ModularStockService
 from bot.services.modular_stock_excel import ModularStockParseError
-from bot.services.modular_stock_format import format_updated_footer
+from bot.services.modular_stock_format import (
+    format_stock_reserve_material,
+    format_updated_footer,
+)
+from bot.services.region import RegionService
+from bot.states.reserve import ReserveStates
 from bot.states.stock import StockStates
+from bot.utils.formatting import html_text
 from bot.utils.messages import edit_or_replace_text
-from bot.utils.roles import can_upload_modular_stock
+from bot.utils.roles import can_upload_modular_stock, effective_manager_id
 from database.models import User
 
 logger = logging.getLogger(__name__)
@@ -98,21 +110,138 @@ async def stock_upload_prompt(
     )
 
 
+def _reserve_items_from_lookup(result) -> list[dict[str, str]]:
+    items: list[dict[str, str]] = []
+    for item in result.found:
+        article = (item.article_display or "").strip()
+        name = (item.product_name or "").strip()
+        if not article and not name:
+            continue
+        items.append({"article": article, "name": name})
+    return items
+
+
+async def _begin_stock_reserve(
+    callback: CallbackQuery,
+    state: FSMContext,
+    db_user: User,
+    region_service: RegionService,
+    *,
+    material: str,
+) -> None:
+    if callback.message is None:
+        return
+    regions = await region_service.list_by_manager(effective_manager_id(db_user))
+    if not regions:
+        await edit_or_replace_text(
+            callback.message,
+            "📦 <b>Додати резерв</b>\n\nСпочатку додайте область: 👤 Клієнти → 🗺 Мої області",
+            reply_markup=main_menu_keyboard(db_user),
+        )
+        await state.clear()
+        return
+    await state.clear()
+    await state.update_data(material=material, from_stock=True)
+    await state.set_state(ReserveStates.select_region)
+    await edit_or_replace_text(
+        callback.message,
+        "📦 <b>Додати резерв</b>\n\n"
+        f"Матеріал: {html_text(material)}\n\n"
+        "Оберіть область:",
+        reply_markup=reserves_regions_keyboard(regions),
+    )
+
+
 @router.message(StockStates.query, F.text)
 async def stock_query_text(
     message: Message,
+    state: FSMContext,
     modular_stock_service: ModularStockService,
 ) -> None:
     lines = [ln for ln in (message.text or "").splitlines() if ln.strip()]
     result = await modular_stock_service.lookup_articles(lines)
+    reserve_items = _reserve_items_from_lookup(result)
+    await state.update_data(stock_reserve_items=reserve_items)
     body = modular_stock_service.format_lookup_response(result)
     chunks = _split_telegram_text(body)
     for index, chunk in enumerate(chunks):
         is_last = index == len(chunks) - 1
         await message.answer(
             chunk,
-            reply_markup=stock_after_lookup_keyboard() if is_last else None,
+            reply_markup=stock_after_lookup_keyboard(can_reserve=bool(reserve_items))
+            if is_last
+            else None,
         )
+
+
+@router.callback_query(F.data == "stock:reserve")
+async def stock_reserve_start(
+    callback: CallbackQuery,
+    state: FSMContext,
+    db_user: User,
+    region_service: RegionService,
+) -> None:
+    data = await state.get_data()
+    items = data.get("stock_reserve_items") or []
+    if not isinstance(items, list) or not items:
+        await callback.answer("Немає позиції для резерву. Зробіть пошук ще раз.", show_alert=True)
+        return
+    await callback.answer()
+    if callback.message is None:
+        return
+    if len(items) == 1:
+        item = items[0]
+        material = format_stock_reserve_material(
+            str(item.get("article") or ""),
+            str(item.get("name") or ""),
+        )
+        await _begin_stock_reserve(
+            callback,
+            state,
+            db_user,
+            region_service,
+            material=material,
+        )
+        return
+    await edit_or_replace_text(
+        callback.message,
+        "📦 <b>Резерв</b>\n\nОберіть позицію із залишків:",
+        reply_markup=stock_reserve_pick_keyboard(items),
+    )
+
+
+@router.callback_query(F.data.regexp(r"^stock:reserve:\d+$"))
+async def stock_reserve_pick(
+    callback: CallbackQuery,
+    state: FSMContext,
+    db_user: User,
+    region_service: RegionService,
+) -> None:
+    data = await state.get_data()
+    items = data.get("stock_reserve_items") or []
+    if not isinstance(items, list) or not items:
+        await callback.answer("Запит застарів. Зробіть пошук ще раз.", show_alert=True)
+        return
+    index = int((callback.data or "").rsplit(":", 1)[-1])
+    if index < 0 or index >= len(items):
+        await callback.answer("Позицію не знайдено", show_alert=True)
+        return
+    await callback.answer()
+    item = items[index]
+    material = format_stock_reserve_material(
+        str(item.get("article") or ""),
+        str(item.get("name") or ""),
+    )
+    if not material:
+        await callback.answer("У позиції немає назви", show_alert=True)
+        return
+    await _begin_stock_reserve(
+        callback,
+        state,
+        db_user,
+        region_service,
+        material=material,
+    )
 
 
 @router.message(StockStates.await_upload, F.document)

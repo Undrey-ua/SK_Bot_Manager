@@ -15,10 +15,28 @@ def stock_hub_keyboard(*, can_upload: bool) -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
-def stock_after_lookup_keyboard() -> InlineKeyboardMarkup:
+def stock_after_lookup_keyboard(*, can_reserve: bool = False) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
+    if can_reserve:
+        builder.row(
+            InlineKeyboardButton(text="+Резерв", callback_data="stock:reserve"),
+        )
     builder.row(
         InlineKeyboardButton(text="Ще залишки", callback_data="stock:hub"),
         InlineKeyboardButton(text="🏠 Головне меню", callback_data="menu:main"),
     )
+    return builder.as_markup()
+
+
+def stock_reserve_pick_keyboard(items: list[dict[str, str]]) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for index, item in enumerate(items[:30]):
+        label = f"{item.get('article', '')} {item.get('name', '')}".strip()
+        builder.row(
+            InlineKeyboardButton(
+                text=label[:60] or f"Позиція {index + 1}",
+                callback_data=f"stock:reserve:{index}",
+            )
+        )
+    builder.row(InlineKeyboardButton(text="◀️ Назад", callback_data="stock:hub"))
     return builder.as_markup()
