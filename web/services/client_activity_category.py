@@ -106,20 +106,32 @@ def category_for_quantity(
     return "C"
 
 
+def group_client_ids_by_category(
+    client_ids: list[int],
+    totals_by_client: dict[int, Decimal],
+    period_kind: str,
+    rules: list[CompareClientCategoryRule],
+) -> dict[str, list[int]]:
+    """Ті самі правила, що й лічильники A/B/C/X на діаграмі."""
+    grouped: dict[str, list[int]] = {"A": [], "B": [], "C": [], "X": []}
+    for client_id in client_ids:
+        qty = totals_by_client.get(client_id, Decimal(0))
+        grouped[category_for_quantity(qty, period_kind, rules)].append(client_id)
+    return grouped
+
+
 def count_segments(
     client_ids: list[int],
     totals_by_client: dict[int, Decimal],
     period_kind: str,
     rules: list[CompareClientCategoryRule],
 ) -> ActivitySegmentCounts:
-    counts = {"A": 0, "B": 0, "C": 0, "X": 0}
-    for client_id in client_ids:
-        qty = totals_by_client.get(client_id, Decimal(0))
-        cat = category_for_quantity(qty, period_kind, rules)
-        counts[cat] += 1
+    grouped = group_client_ids_by_category(
+        client_ids, totals_by_client, period_kind, rules
+    )
     return ActivitySegmentCounts(
-        a=counts["A"],
-        b=counts["B"],
-        c=counts["C"],
-        x=counts["X"],
+        a=len(grouped["A"]),
+        b=len(grouped["B"]),
+        c=len(grouped["C"]),
+        x=len(grouped["X"]),
     )

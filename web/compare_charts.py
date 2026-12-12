@@ -151,10 +151,11 @@ def build_activity_stack_rows(
 ) -> list[dict[str, float | str | int]]:
     """Два рядки (базовий / звіт) зі стеком A/B/C/X для порівняльної аналітики."""
 
-    def row(title: str, counts) -> dict[str, float | str | int]:
+    def row(title: str, counts, side: str) -> dict[str, float | str | int]:
         total = max(counts.total, 1)
         return {
             "title": title,
+            "side": side,
             "total": counts.total,
             "a": counts.a,
             "b": counts.b,
@@ -167,6 +168,6 @@ def build_activity_stack_rows(
         }
 
     return [
-        row(base_label, base),
-        row(report_label, report),
+        row(base_label, base, "base"),
+        row(report_label, report, "report"),
     ]

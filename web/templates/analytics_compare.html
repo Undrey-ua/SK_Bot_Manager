@@ -334,17 +334,34 @@
           <span class="compare-bar-delta compare-bar-delta--flat">{{ item.total }} ТТ</span>
         </div>
         <div class="compare-bar-row__tracks">
-          <div class="compare-activity-stack" role="img" aria-label="Категорія A {{ item.a }}, B {{ item.b }}, C {{ item.c }}, X {{ item.x }}">
-            <div class="compare-activity-stack__seg compare-activity-stack__seg--a" style="width: {{ item.a_pct }}%;" title="A: {{ item.a }}"></div>
-            <div class="compare-activity-stack__seg compare-activity-stack__seg--b" style="width: {{ item.b_pct }}%;" title="B: {{ item.b }}"></div>
-            <div class="compare-activity-stack__seg compare-activity-stack__seg--c" style="width: {{ item.c_pct }}%;" title="C: {{ item.c }}"></div>
-            <div class="compare-activity-stack__seg compare-activity-stack__seg--x" style="width: {{ item.x_pct }}%;" title="X: {{ item.x }}"></div>
+          <div class="compare-activity-stack" role="group" aria-label="Категорії за {{ item.title }}">
+            {% for cat in ['a', 'b', 'c', 'x'] %}
+            {% set count = item[cat] %}
+            {% if count %}
+            <button type="button"
+              class="compare-activity-stack__seg compare-activity-stack__seg--{{ cat }} compare-activity-stack__hit compare-category-hit"
+              style="width: {{ item[cat ~ '_pct'] }}%;"
+              data-side="{{ item.side }}"
+              data-category="{{ cat|upper }}"
+              data-title="{{ item.title }} · категорія {{ cat|upper }}"
+              title="{{ cat|upper }}: {{ count }}. Показати торгові точки"
+              aria-label="{{ item.title }}, категорія {{ cat|upper }}, {{ count }} торгових точок">
+            </button>
+            {% endif %}
+            {% endfor %}
           </div>
           <div class="compare-activity-legend-inline">
-            <span><i class="compare-activity-dot compare-activity-dot--a"></i> A — {{ item.a }}</span>
-            <span><i class="compare-activity-dot compare-activity-dot--b"></i> B — {{ item.b }}</span>
-            <span><i class="compare-activity-dot compare-activity-dot--c"></i> C — {{ item.c }}</span>
-            <span><i class="compare-activity-dot compare-activity-dot--x"></i> X — {{ item.x }}</span>
+            {% for cat in ['a', 'b', 'c', 'x'] %}
+            <button type="button"
+              class="compare-activity-legend-btn compare-category-hit"
+              data-side="{{ item.side }}"
+              data-category="{{ cat|upper }}"
+              data-title="{{ item.title }} · категорія {{ cat|upper }}"
+              aria-label="{{ item.title }}, категорія {{ cat|upper }}, {{ item[cat] }} торгових точок">
+              <i class="compare-activity-dot compare-activity-dot--{{ cat }}"></i>
+              {{ cat|upper }} — {{ item[cat] }}
+            </button>
+            {% endfor %}
           </div>
         </div>
       </div>
@@ -553,7 +570,23 @@
     </table>
   </div>
 </section>
+<div class="modal" id="compare-category-modal" hidden>
+  <div class="modal__backdrop" data-close-compare-category></div>
+  <div class="modal__dialog modal__dialog--wide" role="dialog" aria-labelledby="compare-category-title">
+    <header class="modal__header">
+      <h2 id="compare-category-title">Торгові точки</h2>
+      <button type="button" class="modal__close" data-close-compare-category aria-label="Закрити">×</button>
+    </header>
+    <div id="compare-category-body" class="stands-clients-modal-body">
+      <p class="muted">Завантаження…</p>
+    </div>
+    <div class="modal__actions">
+      <button type="button" class="btn btn-secondary" data-close-compare-category>Закрити</button>
+    </div>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}
 <script src="/static/analytics_filters.js" defer></script>
+<script src="/static/compare_category_drilldown.js" defer></script>
 {% endblock %}

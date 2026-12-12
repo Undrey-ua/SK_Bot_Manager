@@ -3290,6 +3290,41 @@ form.filters.filters--panelled:has(.filters__field--region) {
   transition: width 0.25s ease;
 }
 
+.compare-activity-stack__hit {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  min-width: 6px;
+}
+
+.compare-activity-stack__hit:hover,
+.compare-activity-stack__hit:focus-visible {
+  filter: brightness(1.12);
+  outline: 2px solid #0f172a;
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+.compare-activity-legend-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.compare-activity-legend-btn:hover,
+.compare-activity-legend-btn:focus-visible {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .compare-activity-stack__seg--a {
   background: #16a34a;
 }

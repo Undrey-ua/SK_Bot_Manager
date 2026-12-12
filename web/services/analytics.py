@@ -40,6 +40,7 @@ from web.services.client_activity_category import (
     ActivitySegmentCounts,
     category_for_quantity,
     count_segments,
+    group_client_ids_by_category,
 )
 
 
@@ -59,6 +60,18 @@ class StandReportRow:
     stand: str | None = None
     city: str | None = None
     oblast: str | None = None
+
+
+@dataclass
+class CategoryClientRow:
+    client_id: int
+    name: str
+    legal_name: str
+    city: str
+    oblast: str
+    manager: str
+    quantity: Decimal
+    category: str
 
 
 @dataclass
@@ -951,6 +964,57 @@ class AnalyticsService:
             base_client_ids, base_totals, period_kind, category_rules
         )
         return report_counts, base_counts
+
+    async def compare_category_clients(
+        self,
+        date_range: DateRange,
+        filters: SalesFilters | None,
+        *,
+        period_kind: str,
+        category: str,
+        category_rules: list[CompareClientCategoryRule],
+    ) -> list[CategoryClientRow]:
+        """Торгові точки однієї зони діаграми A/B/C/X за той самий відбір, що й лічильник."""
+        client_filters = sales_filters_to_client(filters)
+        clients = await self._clients_for_stands(client_filters)
+        first_sale = await self._first_sale_by_client(filters)
+        totals = self._sales_totals_by_client(
+            await self._sales_in_range(date_range, filters)
+        )
+        eligible_ids = [
+            client.id
+            for client in clients
+            if self._client_eligible_for_period(client, date_range.end, first_sale)
+        ]
+        wanted = set(
+            group_client_ids_by_category(
+                eligible_ids, totals, period_kind, category_rules
+            )[category]
+        )
+        rows: list[CategoryClientRow] = []
+        for client in clients:
+            if client.id not in wanted:
+                continue
+            rows.append(
+                CategoryClientRow(
+                    client_id=client.id,
+                    name=client.name,
+                    legal_name=client_legal_name(client),
+                    city=client_city(client),
+                    oblast=client_oblast(client),
+                    manager=client.manager.name if client.manager else "—",
+                    quantity=totals.get(client.id, Decimal(0)),
+                    category=category,
+                )
+            )
+        rows.sort(
+            key=lambda row: (
+                -row.quantity,
+                row.name.casefold(),
+                row.client_id,
+            )
+        )
+        return rows
 
     async def _all_clients_with_stands(self) -> list[Client]:
         if self._clients_with_stands is not None:

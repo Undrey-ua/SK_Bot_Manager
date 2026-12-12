@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date as date_cls
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -200,6 +201,93 @@ async def _load_stands_clients_detail(request, user, service: AnalyticsService):
     rows = await service.stands_clients_detail(filters, bucket=bucket, **detail_kwargs)
     title = service.stands_detail_title(bucket, **detail_kwargs)
     return rows, title
+
+
+@dataclass(frozen=True)
+class _ComparePeriods:
+    compare_kind: str
+    a_year: int
+    a_month: int
+    a_quarter: int
+    a_half: int
+    b_year: int
+    b_month: int
+    b_quarter: int
+    b_half: int
+    report_range: object
+    base_range: object
+
+
+def _resolve_compare_periods(
+    request: Request,
+    *,
+    today: date_cls,
+    default_quarter: int,
+) -> _ComparePeriods:
+    """Ті самі періоди, що на сторінці порівняння. Список категорії має збігатися з діаграмою."""
+    compare_kind = query_str(request, "compare_kind", default="month") or "month"
+    prev_period = prev_month_range(today.year, today.month)
+    default_b_quarter = (prev_period.start.month - 1) // 3 + 1
+
+    a_year = query_int(request, "a_year", default=today.year) or today.year
+    a_month = query_int(request, "a_month", default=today.month) or today.month
+    a_quarter = query_int(request, "a_quarter", default=default_quarter) or default_quarter
+    b_year = (
+        query_int(request, "b_year", default=prev_period.start.year)
+        or prev_period.start.year
+    )
+    b_month = (
+        query_int(request, "b_month", default=prev_period.start.month)
+        or prev_period.start.month
+    )
+    b_quarter = (
+        query_int(request, "b_quarter", default=default_b_quarter)
+        or default_b_quarter
+    )
+    default_a_half = 1 if today.month <= 6 else 2
+    if default_a_half == 1:
+        default_b_half = 2
+        default_b_year_for_half = today.year - 1
+    else:
+        default_b_half = 1
+        default_b_year_for_half = today.year
+    a_half = query_int(request, "a_half", default=default_a_half) or default_a_half
+    b_half = query_int(request, "b_half", default=default_b_half) or default_b_half
+
+    if compare_kind == "year":
+        default_b_year = today.year - 1
+        a_year = query_int(request, "a_year", default=today.year) or today.year
+        b_year = query_int(request, "b_year", default=default_b_year) or default_b_year
+        report_range = year_range(a_year)
+        base_range = year_range(b_year)
+    elif compare_kind == "quarter":
+        report_range = quarter_range(a_year, a_quarter)
+        base_range = quarter_range(b_year, b_quarter)
+    elif compare_kind == "halfyear":
+        a_year = query_int(request, "a_year", default=today.year) or today.year
+        b_year = (
+            query_int(request, "b_year", default=default_b_year_for_half)
+            or default_b_year_for_half
+        )
+        report_range = halfyear_range(a_year, a_half)
+        base_range = halfyear_range(b_year, b_half)
+    else:
+        report_range = month_range(a_year, a_month)
+        base_range = month_range(b_year, b_month)
+
+    return _ComparePeriods(
+        compare_kind=compare_kind,
+        a_year=a_year,
+        a_month=a_month,
+        a_quarter=a_quarter,
+        a_half=a_half,
+        b_year=b_year,
+        b_month=b_month,
+        b_quarter=b_quarter,
+        b_half=b_half,
+        report_range=report_range,
+        base_range=base_range,
+    )
 
 
 def _resolve_sales_period(
@@ -445,7 +533,20 @@ def register_panel_routes(
             return templates.TemplateResponse(request, "analytics.html", ctx)
 
         if section == "compare":
-            compare_kind = query_str(request, "compare_kind", default="month") or "month"
+            periods = _resolve_compare_periods(
+                request, today=today, default_quarter=quarter
+            )
+            compare_kind = periods.compare_kind
+            a_year = periods.a_year
+            a_month = periods.a_month
+            a_quarter = periods.a_quarter
+            a_half = periods.a_half
+            b_year = periods.b_year
+            b_month = periods.b_month
+            b_quarter = periods.b_quarter
+            b_half = periods.b_half
+            report_range = periods.report_range
+            base_range = periods.base_range
             region_id = query_int(request, "region_id")
             city = query_str(request, "city")
             stand_id = query_int(request, "stand_id")
@@ -457,54 +558,6 @@ def register_panel_routes(
                 stand_id=stand_id,
                 brand_id=brand_id,
             )
-            prev_period = prev_month_range(today.year, today.month)
-            default_b_quarter = (prev_period.start.month - 1) // 3 + 1
-
-            a_year = query_int(request, "a_year", default=today.year) or today.year
-            a_month = query_int(request, "a_month", default=today.month) or today.month
-            a_quarter = query_int(request, "a_quarter", default=quarter) or quarter
-            b_year = (
-                query_int(request, "b_year", default=prev_period.start.year)
-                or prev_period.start.year
-            )
-            b_month = (
-                query_int(request, "b_month", default=prev_period.start.month)
-                or prev_period.start.month
-            )
-            b_quarter = (
-                query_int(request, "b_quarter", default=default_b_quarter)
-                or default_b_quarter
-            )
-            default_a_half = 1 if today.month <= 6 else 2
-            if default_a_half == 1:
-                default_b_half = 2
-                default_b_year_for_half = today.year - 1
-            else:
-                default_b_half = 1
-                default_b_year_for_half = today.year
-            a_half = query_int(request, "a_half", default=default_a_half) or default_a_half
-            b_half = query_int(request, "b_half", default=default_b_half) or default_b_half
-
-            if compare_kind == "year":
-                default_b_year = today.year - 1
-                a_year = query_int(request, "a_year", default=today.year) or today.year
-                b_year = query_int(request, "b_year", default=default_b_year) or default_b_year
-                report_range = year_range(a_year)
-                base_range = year_range(b_year)
-            elif compare_kind == "quarter":
-                report_range = quarter_range(a_year, a_quarter)
-                base_range = quarter_range(b_year, b_quarter)
-            elif compare_kind == "halfyear":
-                a_year = query_int(request, "a_year", default=today.year) or today.year
-                b_year = (
-                    query_int(request, "b_year", default=default_b_year_for_half)
-                    or default_b_year_for_half
-                )
-                report_range = halfyear_range(a_year, a_half)
-                base_range = halfyear_range(b_year, b_half)
-            else:
-                report_range = month_range(a_year, a_month)
-                base_range = month_range(b_year, b_month)
 
             async with perf_span("analytics.compare"):
                 all_clients = await service.list_non_pvc_clients()
@@ -791,6 +844,53 @@ def register_panel_routes(
                 stands_not_worked_rows=stands_not_worked_rows,
                 stands_not_worked_count_3=len(inactive_3),
                 stands_not_worked_count_6=len(inactive_6),
+            ),
+        )
+
+    @app.get("/analytics/partials/compare-category-clients", response_class=HTMLResponse)
+    async def analytics_compare_category_clients(
+        request: Request,
+        session: AsyncSession = Depends(get_session),
+        service: AnalyticsService = Depends(analytics_service),
+        _auth: Response | None = Depends(require_auth),
+    ) -> HTMLResponse:
+        user = await load_web_user(request, session)
+        require_nav(user, "analytics")
+        category = (query_str(request, "category") or "").strip().upper()
+        side = (query_str(request, "side") or "").strip()
+        if category not in {"A", "B", "C", "X"} or side not in {"base", "report"}:
+            raise HTTPException(status_code=400, detail="Invalid category")
+        today = date_cls.today()
+        month = query_int(request, "month", default=today.month) or today.month
+        default_quarter = query_int(request, "quarter") or ((month - 1) // 3 + 1)
+        periods = _resolve_compare_periods(
+            request, today=today, default_quarter=default_quarter
+        )
+        manager_id = scoped_manager_filter(user, query_int(request, "manager_id"))
+        sales_filters = SalesFilters(
+            manager_id=manager_id,
+            region_id=query_int(request, "region_id"),
+            city=query_str(request, "city"),
+            stand_id=query_int(request, "stand_id"),
+            brand_id=query_int(request, "brand_id"),
+        )
+        date_range = periods.report_range if side == "report" else periods.base_range
+        category_rules = await CompareCategoryRuleRepository(session).list_all()
+        rows = await service.compare_category_clients(
+            date_range,
+            sales_filters,
+            period_kind=periods.compare_kind,
+            category=category,
+            category_rules=category_rules,
+        )
+        return templates.TemplateResponse(
+            request,
+            "partials/compare_category_clients.html",
+            page_ctx(
+                user,
+                rows=rows,
+                category=category,
+                period_label=date_range.label,
             ),
         )
 

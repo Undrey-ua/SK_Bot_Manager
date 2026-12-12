@@ -5,6 +5,7 @@ from web.services.client_activity_category import (
     build_category_threshold_legend,
     category_for_quantity,
     count_segments,
+    group_client_ids_by_category,
 )
 
 
@@ -81,3 +82,15 @@ def test_count_segments():
     assert counts.b == 1
     assert counts.c == 0
     assert counts.x == 1
+
+
+def test_category_groups_match_counts():
+    rules = _default_rules()
+    totals = {1: Decimal("60"), 2: Decimal("10"), 3: Decimal("1"), 4: Decimal("0")}
+    grouped = group_client_ids_by_category([1, 2, 3, 4], totals, "month", rules)
+    counts = count_segments([1, 2, 3, 4], totals, "month", rules)
+    assert grouped == {"A": [1], "B": [2], "C": [3], "X": [4]}
+    assert counts.a == len(grouped["A"])
+    assert counts.b == len(grouped["B"])
+    assert counts.c == len(grouped["C"])
+    assert counts.x == len(grouped["X"])
