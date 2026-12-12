@@ -18,10 +18,20 @@ XLS_PATH = ROOT / "Залишки модульних покриттів.xls"
 
 
 class TestStockReserveMaterial(unittest.TestCase):
-    def test_article_and_full_name(self) -> None:
+    def test_article_and_trade_name(self) -> None:
         self.assertEqual(
             format_stock_reserve_material("3161-4036", "Novocore Oak"),
-            "3161-4036 — Novocore Oak",
+            "3161-4036 Novocore Oak",
+        )
+
+    def test_drops_duplicate_article_and_size(self) -> None:
+        self.assertEqual(
+            format_stock_reserve_material(
+                "03826",
+                "03826 Acoustic Solida Traditional Oak 1219 x 178 x 5мм "
+                "(0,30 мм/32 кл; 12 шт./2,61 м2)",
+            ),
+            "03826 Acoustic Solida Traditional Oak",
         )
 
     def test_article_only(self) -> None:

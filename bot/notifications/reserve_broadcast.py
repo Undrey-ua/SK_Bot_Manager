@@ -28,7 +28,8 @@ def format_new_reserve_message(
         f"📦 <b>Новий резерв</b>\n\n"
         f"{html_text(manager_name)} поставив резерв #{reserve_id}:\n"
         f"{html_text(client_name)} · {html_text(region_name)}\n"
-        f"{html_text(material)} — {quantity} кв. м\n"
+        f"{html_text(material)}\n"
+        f"{quantity} кв. м\n"
         f"Діє до: {expires_at.strftime('%Y-%m-%d %H:%M')} UTC"
     )
 

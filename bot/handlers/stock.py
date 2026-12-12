@@ -128,28 +128,33 @@ async def _begin_stock_reserve(
     region_service: RegionService,
     *,
     material: str,
+    edit_message: bool,
 ) -> None:
     if callback.message is None:
         return
     regions = await region_service.list_by_manager(effective_manager_id(db_user))
     if not regions:
-        await edit_or_replace_text(
-            callback.message,
-            "📦 <b>Додати резерв</b>\n\nСпочатку додайте область: 👤 Клієнти → 🗺 Мої області",
-            reply_markup=main_menu_keyboard(db_user),
-        )
+        text = "📦 <b>Додати резерв</b>\n\nСпочатку додайте область: 👤 Клієнти → 🗺 Мої області"
+        markup = main_menu_keyboard(db_user)
+        if edit_message:
+            await edit_or_replace_text(callback.message, text, reply_markup=markup)
+        else:
+            await callback.message.answer(text, reply_markup=markup)
         await state.clear()
         return
     await state.clear()
     await state.update_data(material=material, from_stock=True)
     await state.set_state(ReserveStates.select_region)
-    await edit_or_replace_text(
-        callback.message,
+    text = (
         "📦 <b>Додати резерв</b>\n\n"
         f"Матеріал: {html_text(material)}\n\n"
-        "Оберіть область:",
-        reply_markup=reserves_regions_keyboard(regions),
+        "Оберіть область:"
     )
+    markup = reserves_regions_keyboard(regions)
+    if edit_message:
+        await edit_or_replace_text(callback.message, text, reply_markup=markup)
+    else:
+        await callback.message.answer(text, reply_markup=markup)
 
 
 @router.message(StockStates.query, F.text)
@@ -201,10 +206,10 @@ async def stock_reserve_start(
             db_user,
             region_service,
             material=material,
+            edit_message=False,
         )
         return
-    await edit_or_replace_text(
-        callback.message,
+    await callback.message.answer(
         "📦 <b>Резерв</b>\n\nОберіть позицію із залишків:",
         reply_markup=stock_reserve_pick_keyboard(items),
     )
@@ -241,6 +246,7 @@ async def stock_reserve_pick(
         db_user,
         region_service,
         material=material,
+        edit_message=True,
     )
 
 

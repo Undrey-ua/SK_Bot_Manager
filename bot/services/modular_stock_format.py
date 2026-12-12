@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from bot.services.modular_stock_article import (
+    extract_article_from_product_line,
+    normalize_article,
+)
 from database.models import ModularStockItem
 
 KYIV = ZoneInfo("Europe/Kyiv")
@@ -45,12 +50,45 @@ def format_stock_block(item: ModularStockItem) -> str:
     return "\n".join(lines)
 
 
+_SIZE_SUFFIX_RE = re.compile(r"\s+\d+\s*[xх×]\s*\d+.*$", re.IGNORECASE)
+_PACK_SUFFIX_RE = re.compile(
+    r"\s*\([^)]*(?:мм|кл|шт\.?|м2|м²)[^)]*\)\s*$",
+    re.IGNORECASE,
+)
+
+
+def _strip_leading_article(name: str, article: str) -> str:
+    key = normalize_article(article) if article else ""
+    if not name or not key:
+        return name
+    padded = name if name.endswith(" ") else f"{name} "
+    found = extract_article_from_product_line(padded)
+    if found != key:
+        return name
+    match = re.match(
+        r"^(\d+(?:\s*-\s*\d+)?(?:\s+(?:LVT|SPC))?(?:\s+HB)?)\s+",
+        padded,
+        re.IGNORECASE,
+    )
+    if match is None:
+        match = re.match(r"^(\d+)\s+", name)
+    if match is None or match.end() > len(name):
+        return name
+    return name[match.end() :].strip()
+
+
+def _strip_technical_suffix(name: str) -> str:
+    cleaned = _SIZE_SUFFIX_RE.sub("", name).strip(" ,;—-")
+    cleaned = _PACK_SUFFIX_RE.sub("", cleaned).strip(" ,;—-")
+    return cleaned
+
+
 def format_stock_reserve_material(article: str, product_name: str) -> str:
-    """Артикул і повне найменування для тексту резерву."""
+    """Артикул і торгова назва без розміру, упаковки та повтору артикула."""
     article = (article or "").strip()
-    name = (product_name or "").strip()
+    name = _strip_technical_suffix(_strip_leading_article((product_name or "").strip(), article))
     if article and name:
-        return f"{article} — {name}"
+        return f"{article} {name}"
     return article or name
 
 
