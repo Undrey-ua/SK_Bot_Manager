@@ -15,7 +15,7 @@ from database.repositories.region import RegionRepository
 from database.repositories.sale import SaleRepository
 from database.repositories.stand import StandRepository
 from database.repositories.user import UserRepository
-from database.repositories.visit import VisitRepository
+from database.repositories.visit import VisitLoad, VisitRepository
 from utils.brand_catalog import trade_mark_label
 from web.analytics_periods import DateRange
 from web.visit_periods import current_iso_week, iso_week_range, now_kyiv, today_range
@@ -109,6 +109,7 @@ class DashboardService:
             end_at=end_at,
             visit_type=visit_type,
             limit=None,
+            load=VisitLoad.EXPORT,
         )
 
     async def get_visit(self, visit_id: int) -> Visit | None:
@@ -208,7 +209,7 @@ class DashboardService:
         return await self._visits.count_by_client(client_id)
 
     async def client_visit_gallery(self, client_id: int) -> list[ClientGalleryPhoto]:
-        visits = await self._visits.list_by_client(client_id)
+        visits = await self._visits.list_by_client(client_id, load=VisitLoad.DETAIL)
         items: list[ClientGalleryPhoto] = []
         for visit in visits:
             for photo in visit.photos:

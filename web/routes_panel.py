@@ -108,6 +108,7 @@ from web.services.tasks_workspace import (
 )
 from web.sales_matrix_pdf import build_sales_matrix_pdf
 from web.stands_pdf import build_stands_clients_pdf
+from utils.perf import perf_span
 from web.ttl_cache import get_or_load, invalidate_sales_analytics_cache
 from web.utils import (
     client_stands_map_json,
@@ -225,22 +226,36 @@ def _sales_analytics_cache_key(
     quarter: int,
     half: int,
     sales_filters: SalesFilters,
+    include_plans: bool,
 ) -> str:
-    return ":".join(
-        [
-            "sales-bundle",
-            period_kind,
-            str(year),
-            str(month),
-            str(quarter),
-            str(half),
-            str(sales_filters.manager_id or ""),
-            str(sales_filters.region_id or ""),
-            sales_filters.city or "",
-            str(sales_filters.stand_id or ""),
-            str(sales_filters.brand_id or ""),
-        ]
-    )
+    """Ключ без двокрапки всередині значень: місто на кшталт «a:b» не змішує фільтри.
+
+    manager_id уже звужений правами користувача. include_plans відрізняє звіт
+    керівника (з планами) від звіту менеджера з тими самими фільтрами.
+    """
+    filters = sales_filters
+
+    def flag(value: bool | None) -> str:
+        if value is None:
+            return ""
+        return "1" if value else "0"
+
+    parts = [
+        period_kind,
+        str(year),
+        str(month),
+        str(quarter),
+        str(half),
+        "" if filters.manager_id is None else str(filters.manager_id),
+        "" if filters.region_id is None else str(filters.region_id),
+        filters.city or "",
+        "" if filters.stand_id is None else str(filters.stand_id),
+        "" if filters.brand_id is None else str(filters.brand_id),
+        flag(filters.is_potential),
+        flag(filters.is_pvc),
+        "1" if include_plans else "0",
+    ]
+    return "sales-bundle:" + "\x1f".join(parts)
 
 
 async def _load_sales_analytics_bundle(
@@ -263,30 +278,34 @@ async def _load_sales_analytics_bundle(
         quarter=quarter,
         half=half,
         sales_filters=sales_filters,
+        include_plans=include_plans,
     )
 
     async def loader():
-        return {
-            "sales_by_manager": await service.sales_by_manager(period, sales_filters),
-            "sales_by_brand": await service.sales_by_brand(period, sales_filters),
-            "sales_by_client": await service.sales_by_client(period, sales_filters),
-            "sales_by_oblast": await service.sales_by_oblast(period, sales_filters),
-            "brands_by_city_rows": await service.brands_by_city_split(
-                period, sales_filters
-            ),
-            "brands_by_oblast_rows": await service.brands_by_oblast_split(
-                period, sales_filters
-            ),
-            "total_sales": await service.sales_total(period, sales_filters),
-            "sales_ledger": await service.sales_ledger(period, sales_filters),
-            "sales_plan_progress": (
-                await plan_service.progress_for_all_managers(year=year, month=month)
-                if include_plans
-                else []
-            ),
-        }
+        async with perf_span("analytics.sales_bundle.compute"):
+            # Послідовно: одна AsyncSession не терпить паралельних запитів.
+            return {
+                "sales_by_manager": await service.sales_by_manager(period, sales_filters),
+                "sales_by_brand": await service.sales_by_brand(period, sales_filters),
+                "sales_by_client": await service.sales_by_client(period, sales_filters),
+                "sales_by_oblast": await service.sales_by_oblast(period, sales_filters),
+                "brands_by_city_rows": await service.brands_by_city_split(
+                    period, sales_filters
+                ),
+                "brands_by_oblast_rows": await service.brands_by_oblast_split(
+                    period, sales_filters
+                ),
+                "total_sales": await service.sales_total(period, sales_filters),
+                "sales_ledger": await service.sales_ledger(period, sales_filters),
+                "sales_plan_progress": (
+                    await plan_service.progress_for_all_managers(year=year, month=month)
+                    if include_plans
+                    else []
+                ),
+            }
 
-    return await get_or_load(cache_key, loader)
+    async with perf_span("analytics.sales_bundle"):
+        return await get_or_load(cache_key, loader)
 
 
 def _analytics_partial_query(request: Request) -> str:
@@ -487,50 +506,51 @@ def register_panel_routes(
                 report_range = month_range(a_year, a_month)
                 base_range = month_range(b_year, b_month)
 
-            all_clients = await dashboard.list_clients()
-            stands = await dashboard.list_active_stands()
-            brands = await dashboard.list_all_brands()
-            filter_opts = build_sales_filter_options(
-                all_clients,
-                stands,
-                brands,
-                manager_id=manager_id,
-                region_id=region_id,
-            )
+            async with perf_span("analytics.compare"):
+                all_clients = await service.list_non_pvc_clients()
+                stands = await dashboard.list_active_stands()
+                brands = await dashboard.list_all_brands()
+                filter_opts = build_sales_filter_options(
+                    all_clients,
+                    stands,
+                    brands,
+                    manager_id=manager_id,
+                    region_id=region_id,
+                )
 
-            compare_managers = await service.compare_managers_table(
-                report_range, base_range, sales_filters
-            )
-            compare_kpis = await service.compare_kpis(
-                report_range, base_range, sales_filters
-            )
-            compare_activity_detail = await service.compare_activity_detail(
-                report_range, base_range, sales_filters
-            )
-            compare_brands = await service.compare_brands(
-                report_range, base_range, sales_filters
-            )
-            category_rules = await CompareCategoryRuleRepository(session).list_all()
-            compare_clients = await service.compare_clients(
-                report_range,
-                base_range,
-                sales_filters,
-                period_kind=compare_kind,
-                category_rules=category_rules,
-            )
-            activity_report, activity_base = await service.compare_client_activity(
-                report_range,
-                base_range,
-                sales_filters,
-                period_kind=compare_kind,
-                category_rules=category_rules,
-            )
-            compare_total = compare_totals_row(compare_managers)
-            compare_total_base_pct, compare_total_report_pct = (
-                total_bar_heights(compare_total.previous, compare_total.current)
-                if compare_total
-                else (0.0, 0.0)
-            )
+                compare_managers = await service.compare_managers_table(
+                    report_range, base_range, sales_filters
+                )
+                compare_kpis = await service.compare_kpis(
+                    report_range, base_range, sales_filters
+                )
+                compare_activity_detail = await service.compare_activity_detail(
+                    report_range, base_range, sales_filters
+                )
+                compare_brands = await service.compare_brands(
+                    report_range, base_range, sales_filters
+                )
+                category_rules = await CompareCategoryRuleRepository(session).list_all()
+                compare_clients = await service.compare_clients(
+                    report_range,
+                    base_range,
+                    sales_filters,
+                    period_kind=compare_kind,
+                    category_rules=category_rules,
+                )
+                activity_report, activity_base = await service.compare_client_activity(
+                    report_range,
+                    base_range,
+                    sales_filters,
+                    period_kind=compare_kind,
+                    category_rules=category_rules,
+                )
+                compare_total = compare_totals_row(compare_managers)
+                compare_total_base_pct, compare_total_report_pct = (
+                    total_bar_heights(compare_total.previous, compare_total.current)
+                    if compare_total
+                    else (0.0, 0.0)
+                )
 
             ctx.update(
                 compare_kind=compare_kind,
@@ -587,46 +607,53 @@ def register_panel_routes(
                 city=city,
                 stand_id=stand_id,
             )
-            all_clients = await dashboard.list_clients()
-            stands = await dashboard.list_active_stands()
-            opts = build_client_filter_options(
-                all_clients,
-                stands,
-                manager_id=manager_id,
-                region_id=region_id,
-            )
-            owner = data_owner_manager_id(user) or user.id
-            if can_filter_managers(user) and manager_id is None:
-                move_clients = all_clients
-            elif manager_id is not None:
-                move_clients = [c for c in all_clients if c.manager_id == manager_id]
-            else:
-                move_clients = [c for c in all_clients if c.manager_id == owner]
+            async with perf_span("analytics.stands"):
+                all_clients = await service.list_non_pvc_clients()
+                stands = await dashboard.list_active_stands()
+                opts = build_client_filter_options(
+                    all_clients,
+                    stands,
+                    manager_id=manager_id,
+                    region_id=region_id,
+                )
+                owner = data_owner_manager_id(user) or user.id
+                if can_filter_managers(user) and manager_id is None:
+                    move_clients = all_clients
+                elif manager_id is not None:
+                    move_clients = [c for c in all_clients if c.manager_id == manager_id]
+                else:
+                    move_clients = [c for c in all_clients if c.manager_id == owner]
 
-            scope_name = "всі"
-            if manager_id is not None:
-                picked = next((m for m in managers if m.id == manager_id), None)
-                if picked is not None:
-                    scope_name = picked.name.split()[0]
-            elif not can_filter_managers(user):
-                scope_name = user.name.split()[0]
+                scope_name = "всі"
+                if manager_id is not None:
+                    picked = next((m for m in managers if m.id == manager_id), None)
+                    if picked is not None:
+                        scope_name = picked.name.split()[0]
+                elif not can_filter_managers(user):
+                    scope_name = user.name.split()[0]
 
-            wh_owner = manager_id or owner
-            wh_svc = StandTransferService(session)
-            wh_stock = await wh_svc.list_warehouse_stock(wh_owner)
+                wh_owner = manager_id or owner
+                wh_svc = StandTransferService(session)
+                wh_stock = await wh_svc.list_warehouse_stock(wh_owner)
+                stands_total_by_manager = await service.stands_total_by_manager(filters)
+                stands_by_manager_stand = await service.stands_by_manager_and_stand(
+                    filters
+                )
+                stands_totals_city = await service.stands_totals_by_city(filters)
+                stands_by_city = await service.stands_by_city_and_stand(filters)
+                stands_totals_oblast = await service.stands_totals_by_oblast(filters)
+                stands_by_oblast = await service.stands_by_oblast_and_stand(filters)
 
             ctx.update(
                 stands_scope_name=scope_name,
                 warehouse_manager_id=wh_owner,
                 warehouse_stands_json=warehouse_stands_map_json(wh_stock),
-                stands_total_by_manager=await service.stands_total_by_manager(filters),
-                stands_by_manager_stand=await service.stands_by_manager_and_stand(
-                    filters
-                ),
-                stands_totals_city=await service.stands_totals_by_city(filters),
-                stands_by_city=await service.stands_by_city_and_stand(filters),
-                stands_totals_oblast=await service.stands_totals_by_oblast(filters),
-                stands_by_oblast=await service.stands_by_oblast_and_stand(filters),
+                stands_total_by_manager=stands_total_by_manager,
+                stands_by_manager_stand=stands_by_manager_stand,
+                stands_totals_city=stands_totals_city,
+                stands_by_city=stands_by_city,
+                stands_totals_oblast=stands_totals_oblast,
+                stands_by_oblast=stands_by_oblast,
                 filter_regions=opts.regions,
                 filter_cities=opts.cities,
                 filter_stands=opts.stands,

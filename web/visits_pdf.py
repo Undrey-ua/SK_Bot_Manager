@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 from io import BytesIO
+from types import SimpleNamespace
 
 import httpx
 from fpdf.errors import FPDFException
@@ -142,6 +143,60 @@ def _reserve_pdf_row(reserve: Reserve, *, show_manager: bool, now: datetime) -> 
         ]
     )
     return cells
+
+
+def copy_visit_for_pdf(visit: Visit) -> SimpleNamespace:
+    """Знімок полів PDF без сесії. Потік генерації не чіпає ORM."""
+    client = visit.client
+    region = client.region if client is not None else None
+    manager = visit.manager
+    return SimpleNamespace(
+        created_at=visit.created_at,
+        visit_type=visit.visit_type,
+        comment=visit.comment,
+        manager=SimpleNamespace(name=manager.name) if manager is not None else None,
+        client=(
+            SimpleNamespace(
+                name=client.name,
+                address=client.address,
+                city=getattr(client, "city", None),
+                comment=getattr(client, "comment", None),
+                region=SimpleNamespace(name=region.name) if region is not None else None,
+            )
+            if client is not None
+            else None
+        ),
+        tasks=[SimpleNamespace(task=task.task) for task in visit.tasks],
+    )
+
+
+def copy_task_for_pdf(task: Task) -> SimpleNamespace:
+    assignee = task.assignee
+    client = task.client
+    return SimpleNamespace(
+        completed_at=task.completed_at,
+        title=task.title,
+        comment=task.comment,
+        assignee=SimpleNamespace(name=assignee.name) if assignee is not None else None,
+        client=SimpleNamespace(name=client.name) if client is not None else None,
+    )
+
+
+def copy_reserve_for_pdf(reserve: Reserve) -> SimpleNamespace:
+    manager = reserve.manager
+    region = reserve.region
+    client = reserve.client
+    return SimpleNamespace(
+        created_at=reserve.created_at,
+        sold_at=reserve.sold_at,
+        cancelled_at=reserve.cancelled_at,
+        expires_at=reserve.expires_at,
+        material=reserve.material,
+        quantity=reserve.quantity,
+        manager=SimpleNamespace(name=manager.name) if manager is not None else None,
+        region=SimpleNamespace(name=region.name) if region is not None else None,
+        client=SimpleNamespace(name=client.name) if client is not None else None,
+    )
 
 
 def build_visits_pdf(

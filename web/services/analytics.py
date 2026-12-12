@@ -963,9 +963,22 @@ class AnalyticsService:
                 selectinload(Client.stand_links).selectinload(ClientStand.stand),
                 selectinload(Client.swatch_links).selectinload(ClientSwatch.brand),
             )
+            .order_by(Client.name)
         )
         self._clients_with_stands = list(result.scalars().all())
         return self._clients_with_stands
+
+    async def list_non_pvc_clients(self) -> list[Client]:
+        """Той самий набір, що ClientRepository.list_all(is_pvc=False).
+
+        Бере дані з кешу стендів цього запиту, тож розділ стендів не вантажить
+        усіх клієнтів другим запитом. Обмеження менеджера лишається на виклику.
+        """
+        return [
+            client
+            for client in await self._all_clients_with_stands()
+            if client.is_pvc is False
+        ]
 
     async def _clients_for_stands(self, filters: ClientFilters | None = None) -> list[Client]:
         clients = [

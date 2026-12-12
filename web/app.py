@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import secrets
 from datetime import date as date_cls
@@ -67,9 +68,13 @@ from web.visit_periods import (
 )
 from database.repositories.reserve import ReserveRepository
 from database.repositories.task import TaskRepository
+from utils.perf import PerfMiddleware, perf_span
 from web.visits_pdf import (
     build_visit_detail_pdf,
     build_visits_pdf,
+    copy_reserve_for_pdf,
+    copy_task_for_pdf,
+    copy_visit_for_pdf,
     load_visit_photo_bytes,
 )
 from web.utils import (
@@ -195,6 +200,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         max_age=60 * 60 * 24 * 14,
         https_only=False,
     )
+    app.add_middleware(PerfMiddleware)
 
     @app.exception_handler(LoginRequired)
     async def login_required_handler(_request: Request, exc: LoginRequired) -> RedirectResponse:
@@ -400,15 +406,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 end_at=period_filter.end_at,
                 manager_id=manager_id,
             )
+        show_manager = can_filter_managers(user)
+        frozen_visits = [copy_visit_for_pdf(visit) for visit in visits]
+        frozen_tasks = [copy_task_for_pdf(task) for task in completed_tasks]
+        frozen_reserves = [copy_reserve_for_pdf(reserve) for reserve in week_reserves]
         try:
-            pdf_bytes = build_visits_pdf(
-                title=visits_title_with_type(period_filter.title, visit_type),
-                visits=visits,
-                show_manager=can_filter_managers(user),
-                completed_tasks=completed_tasks,
-                week_reserves=week_reserves,
-                include_week_extras=include_week_extras,
-            )
+            async with perf_span("pdf.visits"):
+                pdf_bytes = await asyncio.to_thread(
+                    build_visits_pdf,
+                    title=visits_title_with_type(period_filter.title, visit_type),
+                    visits=frozen_visits,
+                    show_manager=show_manager,
+                    completed_tasks=frozen_tasks,
+                    week_reserves=frozen_reserves,
+                    include_week_extras=include_week_extras,
+                )
         except FileNotFoundError as e:
             raise HTTPException(status_code=500, detail=str(e)) from e
         return _pdf_attachment(
@@ -450,12 +462,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if visit is None:
             raise HTTPException(status_code=404, detail="Візит не знайдено")
         photo_bytes = await load_visit_photo_bytes(visit)
+        frozen_visit = copy_visit_for_pdf(visit)
         try:
-            pdf_bytes = build_visit_detail_pdf(
-                visit=visit,
-                show_manager=can_filter_managers(user),
-                photo_bytes=photo_bytes,
-            )
+            async with perf_span("pdf.visit_detail"):
+                pdf_bytes = await asyncio.to_thread(
+                    build_visit_detail_pdf,
+                    visit=frozen_visit,
+                    show_manager=can_filter_managers(user),
+                    photo_bytes=photo_bytes,
+                )
         except FileNotFoundError as e:
             raise HTTPException(status_code=500, detail=str(e)) from e
         return _pdf_attachment(pdf_bytes, f"visit-{visit.id}.pdf")
