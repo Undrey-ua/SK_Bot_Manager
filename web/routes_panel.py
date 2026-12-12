@@ -49,6 +49,7 @@ from web.compare_charts import (
     build_activity_stack_rows,
     build_compare_activity_detail_view,
     build_compare_bar_items,
+    build_monthly_sales_trend,
     compare_totals_row,
     total_bar_heights,
 )
@@ -604,6 +605,9 @@ def register_panel_routes(
                     if compare_total
                     else (0.0, 0.0)
                 )
+                compare_sales_trend = build_monthly_sales_trend(
+                    await service.monthly_sales_totals(today, sales_filters)
+                )
 
             ctx.update(
                 compare_kind=compare_kind,
@@ -624,6 +628,7 @@ def register_panel_routes(
                 compare_total=compare_total,
                 compare_total_base_pct=compare_total_base_pct,
                 compare_total_report_pct=compare_total_report_pct,
+                compare_sales_trend=compare_sales_trend,
                 compare_brand_bars=build_compare_bar_items(compare_brands),
                 compare_manager_bars=build_compare_bar_items(compare_managers),
                 compare_activity_detail=build_compare_activity_detail_view(

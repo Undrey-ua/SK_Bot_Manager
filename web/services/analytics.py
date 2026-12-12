@@ -22,7 +22,7 @@ from database.models import (
 )
 from database.repositories.sale import SaleRepository
 from database.repositories.user import UserRepository
-from web.analytics_periods import DateRange, rolling_months_range
+from web.analytics_periods import DateRange, months_in_range, rolling_months_range
 from web.client_geo import client_city, client_oblast, client_legal_name
 from web.services.clients_filter import (
     ClientFilters,
@@ -665,6 +665,38 @@ class AnalyticsService:
             for label in labels
         ]
         return sorted(rows, key=lambda r: (r.current, r.label.lower()), reverse=True)
+
+    async def monthly_sales_totals(
+        self,
+        today: date,
+        filters: SalesFilters | None = None,
+        *,
+        months: int = 12,
+    ) -> list[tuple[DateRange, Decimal]]:
+        """Загальні продажі по місяцях: поточний місяць і попередні, ті самі менеджери й фільтри, що й «Разом»."""
+        span = rolling_months_range(months, today)
+        ranges = months_in_range(span)
+        managers = await self.list_managers()
+        if filters is not None and filters.manager_id is not None:
+            managers = [manager for manager in managers if manager.id == filters.manager_id]
+        manager_ids = {manager.id for manager in managers}
+        if filters is None or not self._needs_sale_post_filter(filters):
+            by_month = await self._sales.sum_quantity_by_month_between(
+                span.start,
+                span.end,
+                manager_ids=manager_ids,
+            )
+        else:
+            by_month = defaultdict(Decimal)
+            for sale in await self._sales_in_range(span, filters):
+                owner = credited_manager(sale.manager)
+                if owner is None or owner.id not in manager_ids or not sale.quantity:
+                    continue
+                by_month[(sale.sold_at.year, sale.sold_at.month)] += sale.quantity
+        return [
+            (month, by_month.get((month.start.year, month.start.month), Decimal(0)))
+            for month in ranges
+        ]
 
     async def compare_managers_table(
         self,

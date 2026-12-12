@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import math
 from decimal import Decimal
 from typing import TYPE_CHECKING
+
+from web.utils import format_qty, uk_month_name
 
 if TYPE_CHECKING:
     from web.services.analytics import CompareRow
@@ -171,3 +174,119 @@ def build_activity_stack_rows(
         row(base_label, base, "base"),
         row(report_label, report, "report"),
     ]
+
+
+_MONTH_SHORT = (
+    "січ",
+    "лют",
+    "бер",
+    "кві",
+    "тра",
+    "чер",
+    "лип",
+    "сер",
+    "вер",
+    "жов",
+    "лис",
+    "гру",
+)
+
+
+def _nice_axis_max(value: float) -> float:
+    if value <= 0:
+        return 1.0
+    exponent = math.floor(math.log10(value))
+    base = 10**exponent
+    for step in (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10):
+        nice = step * base
+        if nice >= value:
+            return nice
+    return 10 * base
+
+
+def _axis_qty(value: float) -> str:
+    if value <= 0:
+        return "0"
+    if value >= 10:
+        return f"{value:.0f}"
+    return f"{value:.1f}"
+
+
+def build_monthly_sales_trend(
+    months: list[tuple[object, Decimal]],
+) -> dict[str, object]:
+    """Лінія загальних продажів: список (DateRange, кв. м) уже в хронологічному порядку."""
+    width = 640
+    height = 280
+    pad_l, pad_r, pad_t, pad_b = 52, 16, 20, 28
+    plot_w = width - pad_l - pad_r
+    plot_h = height - pad_t - pad_b
+    quantities = [Decimal(qty) for _, qty in months]
+    peak = max((float(qty) for qty in quantities), default=0.0)
+    y_max = _nice_axis_max(peak)
+    count = len(months)
+    baseline = pad_t + plot_h
+
+    points: list[dict[str, str | float]] = []
+    for index, (month, qty) in enumerate(months):
+        start = month.start
+        if count <= 1:
+            x = pad_l + plot_w / 2
+        else:
+            x = pad_l + plot_w * index / (count - 1)
+        y = pad_t + plot_h * (1 - float(qty) / y_max)
+        short = _MONTH_SHORT[start.month - 1]
+        points.append(
+            {
+                "x": round(x, 1),
+                "y": round(y, 1),
+                "label": short,
+                "title": (
+                    f"{uk_month_name(start.month)} {start.year}: "
+                    f"{format_qty(qty)} кв. м"
+                ),
+            }
+        )
+
+    ticks: list[dict[str, str | float]] = []
+    for fraction in (1.0, 0.5, 0.0):
+        value = y_max * fraction
+        ticks.append(
+            {
+                "y": round(pad_t + plot_h * (1 - fraction), 1),
+                "label": _axis_qty(value),
+            }
+        )
+
+    line = " ".join(f"{point['x']},{point['y']}" for point in points)
+    if points:
+        area = (
+            f"{points[0]['x']},{baseline} "
+            + line
+            + f" {points[-1]['x']},{baseline}"
+        )
+    else:
+        area = ""
+
+    if months:
+        first = months[0][0].start
+        last = months[-1][0].start
+        period = (
+            f"{uk_month_name(first.month).lower()} {first.year}"
+            f" — {uk_month_name(last.month).lower()} {last.year}"
+        )
+    else:
+        period = ""
+
+    return {
+        "width": width,
+        "height": height,
+        "baseline": baseline,
+        "period": period,
+        "aria": f"Загальні продажі за останні {count} місяців, {period}, до сьогодні",
+        "line": line,
+        "area": area,
+        "ticks": ticks,
+        "points": points,
+        "pad_l": pad_l,
+    }

@@ -77,3 +77,20 @@ def rolling_months_range(months: int, today: date | None = None) -> DateRange:
     else:
         end = date(y, m + 1, 1)
     return DateRange(start, end, f"останні {months} міс.")
+
+
+def months_in_range(span: DateRange) -> list[DateRange]:
+    """Календарні місяці всередині span: start включно, end виключно."""
+    months: list[DateRange] = []
+    year, month = span.start.year, span.start.month
+    while True:
+        current = month_range(year, month)
+        if current.start >= span.end:
+            break
+        months.append(current)
+        if month == 12:
+            year += 1
+            month = 1
+        else:
+            month += 1
+    return months

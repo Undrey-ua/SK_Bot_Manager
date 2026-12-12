@@ -2890,6 +2890,71 @@ form.filters.filters--panelled:has(.filters__field--region) {
   grid-column: 1 / -1;
 }
 
+.compare-chart-card--sales {
+  display: flex;
+  flex-direction: column;
+}
+
+.compare-trend {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0.85rem 1.5rem 0.35rem;
+}
+
+.compare-trend__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.2rem 0.75rem;
+  margin-bottom: 0.15rem;
+}
+
+.compare-trend__head h3 {
+  margin: 0;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.compare-trend__range {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.compare-trend__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.compare-trend__grid {
+  stroke: var(--border-subtle);
+  stroke-width: 1;
+}
+
+.compare-trend__line {
+  fill: none;
+  stroke: #4f46e5;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.compare-trend__dot {
+  fill: #fff;
+  stroke: #4f46e5;
+  stroke-width: 2;
+}
+
+.compare-trend__tick,
+.compare-trend__label {
+  fill: var(--muted);
+  font-size: 11px;
+  font-family: inherit;
+}
+
 .compare-total-chart {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -3923,7 +3988,8 @@ form.filters.filters--panelled:has(.filters__field--region) {
 
   .compare-chart-card .compare-total-chart,
   .compare-chart-card .compare-bars,
-  .compare-chart-card .compare-chart-legend {
+  .compare-chart-card .compare-chart-legend,
+  .compare-trend {
     padding-left: 1rem;
     padding-right: 1rem;
   }
