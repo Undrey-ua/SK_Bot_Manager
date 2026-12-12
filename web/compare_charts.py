@@ -283,7 +283,7 @@ def build_monthly_sales_trend(
         "height": height,
         "baseline": baseline,
         "period": period,
-        "aria": f"Загальні продажі за останні {count} місяців, {period}, до сьогодні",
+        "aria": f"Загальні продажі за останні {count} завершених місяців, {period}",
         "line": line,
         "area": area,
         "ticks": ticks,

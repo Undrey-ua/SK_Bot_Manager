@@ -22,7 +22,12 @@ from database.models import (
 )
 from database.repositories.sale import SaleRepository
 from database.repositories.user import UserRepository
-from web.analytics_periods import DateRange, months_in_range, rolling_months_range
+from web.analytics_periods import (
+    DateRange,
+    completed_months_range,
+    months_in_range,
+    rolling_months_range,
+)
 from web.client_geo import client_city, client_oblast, client_legal_name
 from web.services.clients_filter import (
     ClientFilters,
@@ -673,8 +678,8 @@ class AnalyticsService:
         *,
         months: int = 12,
     ) -> list[tuple[DateRange, Decimal]]:
-        """Загальні продажі по місяцях: поточний місяць і попередні, ті самі менеджери й фільтри, що й «Разом»."""
-        span = rolling_months_range(months, today)
+        """Загальні продажі по повних місяцях: без поточного, ті самі менеджери й фільтри, що й «Разом»."""
+        span = completed_months_range(months, today)
         ranges = months_in_range(span)
         managers = await self.list_managers()
         if filters is not None and filters.manager_id is not None:

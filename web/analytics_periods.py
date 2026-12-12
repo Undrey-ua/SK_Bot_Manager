@@ -62,6 +62,22 @@ def current_month_range(today: date | None = None) -> DateRange:
     return month_range(today.year, today.month)
 
 
+def completed_months_range(months: int, today: date | None = None) -> DateRange:
+    """Останні `months` повних календарних місяців, без поточного незавершеного."""
+    today = today or date.today()
+    end = date(today.year, today.month, 1)
+    start_m = end.month - months
+    start_y = end.year
+    while start_m < 1:
+        start_m += 12
+        start_y -= 1
+    return DateRange(
+        date(start_y, start_m, 1),
+        end,
+        f"останні {months} повних міс.",
+    )
+
+
 def rolling_months_range(months: int, today: date | None = None) -> DateRange:
     """Поточний місяць і (months - 1) попередніх, з 1-го числа."""
     today = today or date.today()
