@@ -249,7 +249,19 @@
     <div class="compare-trend">
       <div class="compare-trend__head">
         <h3>Останні 12 місяців</h3>
-        <span class="compare-trend__range">{{ compare_sales_trend.period }} · завершені місяці · кв. м</span>
+        <span class="compare-trend__range">завершені місяці · кв. м</span>
+      </div>
+      <div class="compare-trend__legend">
+        <span class="compare-trend__legend-item">
+          <i class="compare-trend__legend-swatch compare-trend__legend-swatch--current"></i>
+          {{ compare_sales_trend.period }}
+        </span>
+        {% if compare_sales_trend.prior_period %}
+        <span class="compare-trend__legend-item">
+          <i class="compare-trend__legend-swatch compare-trend__legend-swatch--prior"></i>
+          {{ compare_sales_trend.prior_period }}
+        </span>
+        {% endif %}
       </div>
       <svg class="compare-trend__svg" viewBox="0 0 {{ compare_sales_trend.width }} {{ compare_sales_trend.height }}" role="img" aria-label="{{ compare_sales_trend.aria }}">
         <defs>
@@ -263,9 +275,17 @@
         <text class="compare-trend__tick" x="{{ compare_sales_trend.pad_l - 8 }}" y="{{ tick.y + 4 }}" text-anchor="end">{{ tick.label }}</text>
         {% endfor %}
         <polygon class="compare-trend__area" fill="url(#compare-sales-trend-fill)" points="{{ compare_sales_trend.area }}"></polygon>
+        {% if compare_sales_trend.prior_line %}
+        <polyline class="compare-trend__line compare-trend__line--prior" points="{{ compare_sales_trend.prior_line }}"></polyline>
+        {% endif %}
         <polyline class="compare-trend__line" points="{{ compare_sales_trend.line }}"></polyline>
         {% for point in compare_sales_trend.points %}
         <g class="compare-trend__point">
+          {% if point.prior_y is not none %}
+          <circle class="compare-trend__dot compare-trend__dot--prior" cx="{{ point.x }}" cy="{{ point.prior_y }}" r="3">
+            <title>{{ point.prior_title }}</title>
+          </circle>
+          {% endif %}
           <circle class="compare-trend__dot" cx="{{ point.x }}" cy="{{ point.y }}" r="3.5">
             <title>{{ point.title }}</title>
           </circle>

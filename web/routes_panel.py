@@ -605,8 +605,11 @@ def register_panel_routes(
                     if compare_total
                     else (0.0, 0.0)
                 )
+                current_months, prior_months = await service.monthly_sales_with_prior_year(
+                    today, sales_filters
+                )
                 compare_sales_trend = build_monthly_sales_trend(
-                    await service.monthly_sales_totals(today, sales_filters)
+                    current_months, prior_months
                 )
 
             ctx.update(

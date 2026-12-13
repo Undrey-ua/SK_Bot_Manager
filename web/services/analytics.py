@@ -671,6 +671,41 @@ class AnalyticsService:
         ]
         return sorted(rows, key=lambda r: (r.current, r.label.lower()), reverse=True)
 
+    def _trend_manager_ids(self, managers: list, filters: SalesFilters | None) -> set[int]:
+        if filters is not None and filters.manager_id is not None:
+            managers = [manager for manager in managers if manager.id == filters.manager_id]
+        return {manager.id for manager in managers}
+
+    async def _quantity_by_calendar_month(
+        self,
+        span: DateRange,
+        filters: SalesFilters | None,
+        manager_ids: set[int],
+    ) -> dict[tuple[int, int], Decimal]:
+        if filters is None or not self._needs_sale_post_filter(filters):
+            return await self._sales.sum_quantity_by_month_between(
+                span.start,
+                span.end,
+                manager_ids=manager_ids,
+            )
+        by_month: dict[tuple[int, int], Decimal] = defaultdict(Decimal)
+        for sale in await self._sales_in_range(span, filters):
+            owner = credited_manager(sale.manager)
+            if owner is None or owner.id not in manager_ids or not sale.quantity:
+                continue
+            by_month[(sale.sold_at.year, sale.sold_at.month)] += sale.quantity
+        return by_month
+
+    def _pack_month_totals(
+        self,
+        ranges: list[DateRange],
+        by_month: dict[tuple[int, int], Decimal],
+    ) -> list[tuple[DateRange, Decimal]]:
+        return [
+            (month, by_month.get((month.start.year, month.start.month), Decimal(0)))
+            for month in ranges
+        ]
+
     async def monthly_sales_totals(
         self,
         today: date,
@@ -679,29 +714,32 @@ class AnalyticsService:
         months: int = 12,
     ) -> list[tuple[DateRange, Decimal]]:
         """Загальні продажі по повних місяцях: без поточного, ті самі менеджери й фільтри, що й «Разом»."""
-        span = completed_months_range(months, today)
-        ranges = months_in_range(span)
-        managers = await self.list_managers()
-        if filters is not None and filters.manager_id is not None:
-            managers = [manager for manager in managers if manager.id == filters.manager_id]
-        manager_ids = {manager.id for manager in managers}
-        if filters is None or not self._needs_sale_post_filter(filters):
-            by_month = await self._sales.sum_quantity_by_month_between(
-                span.start,
-                span.end,
-                manager_ids=manager_ids,
-            )
-        else:
-            by_month = defaultdict(Decimal)
-            for sale in await self._sales_in_range(span, filters):
-                owner = credited_manager(sale.manager)
-                if owner is None or owner.id not in manager_ids or not sale.quantity:
-                    continue
-                by_month[(sale.sold_at.year, sale.sold_at.month)] += sale.quantity
-        return [
-            (month, by_month.get((month.start.year, month.start.month), Decimal(0)))
-            for month in ranges
-        ]
+        current, _prior = await self.monthly_sales_with_prior_year(
+            today, filters, months=months
+        )
+        return current
+
+    async def monthly_sales_with_prior_year(
+        self,
+        today: date,
+        filters: SalesFilters | None = None,
+        *,
+        months: int = 12,
+    ) -> tuple[list[tuple[DateRange, Decimal]], list[tuple[DateRange, Decimal]]]:
+        """Поточні завершені місяці і ті самі місяці рік тому, одним запитом."""
+        current_span = completed_months_range(months, today)
+        prior_span = DateRange(
+            date(current_span.start.year - 1, current_span.start.month, 1),
+            date(current_span.end.year - 1, current_span.end.month, 1),
+            "рік тому",
+        )
+        combined = DateRange(prior_span.start, current_span.end, "")
+        manager_ids = self._trend_manager_ids(await self.list_managers(), filters)
+        by_month = await self._quantity_by_calendar_month(combined, filters, manager_ids)
+        return (
+            self._pack_month_totals(months_in_range(current_span), by_month),
+            self._pack_month_totals(months_in_range(prior_span), by_month),
+        )
 
     async def compare_managers_table(
         self,

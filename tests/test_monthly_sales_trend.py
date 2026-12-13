@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
-from web.analytics_periods import completed_months_range, months_in_range
+from web.analytics_periods import completed_months_range, month_range, months_in_range
 from web.compare_charts import build_monthly_sales_trend
 
 
@@ -55,3 +55,25 @@ def test_trend_chart_marks_year_change():
     assert "січ" in labels
     assert labels[-1] == "лют"
     assert chart["period"] == "березень 2025 — лютий 2026"
+
+
+def test_prior_year_curve_uses_same_months_and_shared_scale():
+    months = months_in_range(completed_months_range(12, date(2026, 12, 13)))
+    current = [(month, Decimal("10")) for month in months]
+    current[0] = (months[0], Decimal("200"))
+    prior = [
+        (month_range(month.start.year - 1, month.start.month), Decimal("20"))
+        for month in months
+    ]
+    prior[3] = (prior[3][0], Decimal("400"))
+    chart = build_monthly_sales_trend(current, prior)
+    points = chart["points"]
+    assert chart["prior_period"] == "грудень 2024 — листопад 2025"
+    assert chart["period"] == "грудень 2025 — листопад 2026"
+    assert "грудень 2024 — листопад 2025" in chart["aria"]
+    assert points[0]["x"] == points[3]["x"] or points[0]["x"] < points[3]["x"]
+    assert points[3]["prior_y"] < points[0]["y"]
+    assert points[0]["prior_y"] == points[1]["prior_y"]
+    assert "Грудень 2024" in points[0]["prior_title"]
+    assert "Грудень 2025" in points[0]["title"]
+    assert chart["prior_line"]

@@ -2923,6 +2923,36 @@ form.filters.filters--panelled:has(.filters__field--region) {
   color: var(--muted);
 }
 
+.compare-trend__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin: 0.15rem 0 0.2rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.compare-trend__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.compare-trend__legend-swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+
+.compare-trend__legend-swatch--current {
+  background: #4f46e5;
+}
+
+.compare-trend__legend-swatch--prior {
+  background: #64748b;
+}
+
 .compare-trend__svg {
   display: block;
   width: 100%;
@@ -2942,10 +2972,19 @@ form.filters.filters--panelled:has(.filters__field--region) {
   stroke-linecap: round;
 }
 
+.compare-trend__line--prior {
+  stroke: #64748b;
+  stroke-width: 2;
+}
+
 .compare-trend__dot {
   fill: #fff;
   stroke: #4f46e5;
   stroke-width: 2;
+}
+
+.compare-trend__dot--prior {
+  stroke: #64748b;
 }
 
 .compare-trend__tick,

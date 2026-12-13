@@ -212,39 +212,100 @@ def _axis_qty(value: float) -> str:
     return f"{value:.1f}"
 
 
+def _period_caption(months: list[tuple[object, Decimal]]) -> str:
+    if not months:
+        return ""
+    first = months[0][0].start
+    last = months[-1][0].start
+    return (
+        f"{uk_month_name(first.month).lower()} {first.year}"
+        f" — {uk_month_name(last.month).lower()} {last.year}"
+    )
+
+
+def _point_xy(
+    index: int,
+    count: int,
+    qty: Decimal,
+    *,
+    y_max: float,
+    pad_l: float,
+    plot_w: float,
+    pad_t: float,
+    plot_h: float,
+) -> tuple[float, float]:
+    if count <= 1:
+        x = pad_l + plot_w / 2
+    else:
+        x = pad_l + plot_w * index / (count - 1)
+    y = pad_t + plot_h * (1 - float(qty) / y_max)
+    return round(x, 1), round(y, 1)
+
+
 def build_monthly_sales_trend(
     months: list[tuple[object, Decimal]],
+    prior: list[tuple[object, Decimal]] | None = None,
 ) -> dict[str, object]:
-    """Лінія загальних продажів: список (DateRange, кв. м) уже в хронологічному порядку."""
+    """Дві лінії: завершені місяці і ті самі місяці рік тому. Вісь X спільна."""
     width = 640
     height = 280
     pad_l, pad_r, pad_t, pad_b = 52, 16, 20, 28
     plot_w = width - pad_l - pad_r
     plot_h = height - pad_t - pad_b
-    quantities = [Decimal(qty) for _, qty in months]
-    peak = max((float(qty) for qty in quantities), default=0.0)
+    prior_rows = prior or []
+    peak = max(
+        (float(qty) for _, qty in (*months, *prior_rows)),
+        default=0.0,
+    )
     y_max = _nice_axis_max(peak)
     count = len(months)
     baseline = pad_t + plot_h
+    prior_by_index = {index: row for index, row in enumerate(prior_rows)}
 
-    points: list[dict[str, str | float]] = []
+    points: list[dict[str, str | float | None]] = []
     for index, (month, qty) in enumerate(months):
         start = month.start
-        if count <= 1:
-            x = pad_l + plot_w / 2
-        else:
-            x = pad_l + plot_w * index / (count - 1)
-        y = pad_t + plot_h * (1 - float(qty) / y_max)
-        short = _MONTH_SHORT[start.month - 1]
+        x, y = _point_xy(
+            index,
+            count,
+            qty,
+            y_max=y_max,
+            pad_l=pad_l,
+            plot_w=plot_w,
+            pad_t=pad_t,
+            plot_h=plot_h,
+        )
+        prior_row = prior_by_index.get(index)
+        prior_y: float | None = None
+        prior_title = ""
+        if prior_row is not None:
+            prior_month, prior_qty = prior_row
+            _, prior_y = _point_xy(
+                index,
+                count,
+                prior_qty,
+                y_max=y_max,
+                pad_l=pad_l,
+                plot_w=plot_w,
+                pad_t=pad_t,
+                plot_h=plot_h,
+            )
+            prior_start = prior_month.start
+            prior_title = (
+                f"{uk_month_name(prior_start.month)} {prior_start.year}: "
+                f"{format_qty(prior_qty)} кв. м"
+            )
         points.append(
             {
-                "x": round(x, 1),
-                "y": round(y, 1),
-                "label": short,
+                "x": x,
+                "y": y,
+                "label": _MONTH_SHORT[start.month - 1],
                 "title": (
                     f"{uk_month_name(start.month)} {start.year}: "
                     f"{format_qty(qty)} кв. м"
                 ),
+                "prior_y": prior_y,
+                "prior_title": prior_title,
             }
         )
 
@@ -259,6 +320,11 @@ def build_monthly_sales_trend(
         )
 
     line = " ".join(f"{point['x']},{point['y']}" for point in points)
+    prior_line = " ".join(
+        f"{point['x']},{point['prior_y']}"
+        for point in points
+        if point["prior_y"] is not None
+    )
     if points:
         area = (
             f"{points[0]['x']},{baseline} "
@@ -268,23 +334,24 @@ def build_monthly_sales_trend(
     else:
         area = ""
 
-    if months:
-        first = months[0][0].start
-        last = months[-1][0].start
-        period = (
-            f"{uk_month_name(first.month).lower()} {first.year}"
-            f" — {uk_month_name(last.month).lower()} {last.year}"
+    period = _period_caption(months)
+    prior_period = _period_caption(prior_rows)
+    if prior_period:
+        aria = (
+            f"Загальні продажі за {period} і за аналогічний період {prior_period}"
         )
     else:
-        period = ""
+        aria = f"Загальні продажі за останні {count} завершених місяців, {period}"
 
     return {
         "width": width,
         "height": height,
         "baseline": baseline,
         "period": period,
-        "aria": f"Загальні продажі за останні {count} завершених місяців, {period}",
+        "prior_period": prior_period,
+        "aria": aria,
         "line": line,
+        "prior_line": prior_line,
         "area": area,
         "ticks": ticks,
         "points": points,
