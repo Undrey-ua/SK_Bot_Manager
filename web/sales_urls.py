@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
+from fastapi import Request
 
-def analytics_sales_return_url(query: dict[str, str]) -> str:
-    params = {"section": "sales"}
+
+def analytics_sales_return_url(request: Request) -> str:
+    params: list[tuple[str, str]] = [("section", "sales")]
     for key in (
         "period_kind",
         "year",
@@ -17,7 +19,7 @@ def analytics_sales_return_url(query: dict[str, str]) -> str:
         "stand_id",
         "brand_id",
     ):
-        value = query.get(key)
-        if value:
-            params[key] = value
+        for value in request.query_params.getlist(key):
+            if value:
+                params.append((key, value))
     return f"/analytics?{urlencode(params)}"

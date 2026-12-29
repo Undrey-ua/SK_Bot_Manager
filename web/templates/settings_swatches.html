@@ -1,35 +1,129 @@
 {% extends "base.html" %}
 {% block title %}Свотчі — Налаштування{% endblock %}
 {% block content %}
+{% macro qty_word(n, one, few, many) -%}
+{%- set n = n|int -%}
+{%- if n % 10 == 1 and n % 100 != 11 -%}{{ one }}
+{%- elif n % 10 >= 2 and n % 10 <= 4 and (n % 100 < 12 or n % 100 > 14) -%}{{ few }}
+{%- else -%}{{ many }}
+{%- endif -%}
+{%- endmacro %}
+{% macro swatch_collection(collection) %}
+{% set brand = collection.brand %}
+{% set enabled = brand.for_swatch if brand else false %}
+<details class="catalog-collection{% if not collection.is_active or not enabled %} is-inactive{% endif %}" id="collection-{{ collection.id }}" data-catalog-collection data-search="{{ collection.search_text }}">
+  <summary>
+    <span class="catalog-collection__title">
+      <strong>{{ collection.name }}</strong>
+      {% if brand and brand.name != collection.name %}
+      <span class="muted">{{ brand.name }}</span>
+      {% endif %}
+    </span>
+    <span class="catalog-collection__meta">
+      {% if collection.articles %}
+      <span>{{ collection.articles|length }} {{ qty_word(collection.articles|length, 'артикул', 'артикули', 'артикулів') }}</span>
+      {% else %}
+      <span class="catalog-warn">немає артикулів</span>
+      {% endif %}
+      {% if enabled %}<span class="badge badge--ok">У формі клієнта</span>{% else %}<span class="badge">Немає в списку</span>{% endif %}
+    </span>
+    {% if collection.articles %}
+    <span class="catalog-chips">
+      {% for article in collection.articles %}
+      <span class="catalog-chip{% if not article.is_active %} is-inactive{% endif %}" data-article-chip="{{ article.code | lower }}">{{ article.code }}</span>
+      {% endfor %}
+    </span>
+    {% endif %}
+  </summary>
+  <div class="catalog-collection__body">
+    {% if brand %}
+    <div class="catalog-collection__actions">
+      <form method="post" action="/admin/settings/swatches/{{ brand.id }}/toggle">
+        <button type="submit" class="btn btn-secondary btn-sm">{% if enabled %}Прибрати зі списку свотчів{% else %}Додати в список свотчів{% endif %}</button>
+      </form>
+      <a href="/admin/settings/stands#collection-{{ collection.id }}" class="btn btn-secondary btn-sm">Редагувати артикули в каталозі</a>
+    </div>
+    {% endif %}
+    {% if collection.articles %}
+    <div class="catalog-article-list">
+      {% for article in collection.articles %}
+      <div class="catalog-article{% if not article.is_active %} is-inactive{% endif %}" data-catalog-article data-search="{{ article.code | lower }}">
+        <strong>{{ article.code }}</strong>
+        <span class="badge {% if article.is_active %}badge--ok{% else %}badge--off{% endif %}">{% if article.is_active %}Активний{% else %}Вимкнений{% endif %}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted catalog-empty">У цій колекції ще немає артикулів. Їх можна додати в каталозі.</p>
+    {% endif %}
+  </div>
+</details>
+{% endmacro %}
+
 <div class="settings-layout">
   {% include "partials/settings_nav.html" %}
-  <div>
-    <h1 class="page-title">Налаштування</h1>
-    <p class="page-subtitle">Які торгові марки можна обирати як нарізки зразків (свотчі) у картці ТТ</p>
-    <div class="card">
-      <div class="table-wrap">
-        <table class="table--darkhead">
-          <thead>
-            <tr><th>Марка</th><th>У формі клієнта</th><th></th></tr>
-          </thead>
-          <tbody>
-            {% for b in brands %}
-            <tr>
-              <td>{{ brand_label(b.name) }}</td>
-              <td>{% if b.for_swatch %}<span class="badge badge--ok">Так</span>{% else %}<span class="badge">Ні</span>{% endif %}</td>
-              <td>
-                <form method="post" action="/admin/settings/swatches/{{ b.id }}/toggle" class="sales-ledger-delete">
-                  <button type="submit" class="btn btn-secondary btn-sm">{% if b.for_swatch %}Прибрати зі списку{% else %}Додати в список{% endif %}</button>
-                </form>
-              </td>
-            </tr>
-            {% else %}
-            <tr class="empty-row"><td colspan="3">Немає марок</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
+  <div class="catalog-page">
+    <h1 class="page-title">Свотчі</h1>
+    <p class="page-subtitle">Колекції та артикули, які можна обрати як нарізки зразків у картці торгової точки</p>
+
+    <div class="catalog-summary">
+      <div><strong>{{ swatch_stats.collections }}</strong><span>колекцій</span></div>
+      <div><strong>{{ swatch_stats.enabled }}</strong><span>у списку свотчів</span></div>
+      <div><strong>{{ swatch_stats.articles }}</strong><span>артикулів</span></div>
+    </div>
+
+    <div class="catalog-toolbar card">
+      <label class="catalog-search">
+        <span>Пошук</span>
+        <input type="search" id="catalog-search" placeholder="Стенд, колекція, артикул" autocomplete="off">
+      </label>
+      <div class="catalog-toolbar__actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="catalog-expand">Розгорнути всі</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="catalog-collapse">Згорнути всі</button>
       </div>
     </div>
+
+    <div class="catalog-jump">
+      {% for stand in swatch_stands %}
+      <a href="#stand-{{ stand.id }}" class="catalog-jump__link{% if not stand.is_active %} is-inactive{% endif %}">{{ stand.name }} <span>{{ stand.article_count }}</span></a>
+      {% endfor %}
+      {% if unassigned_collections %}
+      <a href="#stand-unassigned" class="catalog-jump__link">Без стенду <span>{{ unassigned_collections|length }}</span></a>
+      {% endif %}
+    </div>
+
+    <p class="muted catalog-no-results" id="catalog-no-results" hidden>Нічого не знайдено за цим запитом.</p>
+
+    {% for stand in swatch_stands %}
+    <section class="card catalog-stand{% if not stand.is_active %} is-inactive{% endif %}" id="stand-{{ stand.id }}" data-catalog-stand data-search="{{ stand.search_text }}">
+      <div class="catalog-stand__head">
+        <div>
+          <h2>{{ stand.name }}</h2>
+          <p class="muted">{{ stand.collection_count }} {{ qty_word(stand.collection_count, 'колекція', 'колекції', 'колекцій') }} · {{ stand.article_count }} {{ qty_word(stand.article_count, 'артикул', 'артикули', 'артикулів') }} · {{ stand.swatch_count }} у списку свотчів</p>
+        </div>
+      </div>
+      {% for collection in stand.collections %}
+      {{ swatch_collection(collection) }}
+      {% endfor %}
+    </section>
+    {% endfor %}
+
+    {% if unassigned_collections %}
+    <section class="card catalog-stand" id="stand-unassigned" data-catalog-stand data-search="без стенду">
+      <div class="catalog-stand__head">
+        <div>
+          <h2>Без стенду</h2>
+          <p class="muted">Колекції, доступні через свотчі · {{ unassigned_collections|length }}</p>
+        </div>
+      </div>
+      {% for collection in unassigned_collections %}
+      {{ swatch_collection(collection) }}
+      {% endfor %}
+    </section>
+    {% endif %}
   </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/catalog_settings.js?v=20261230d"></script>
 {% endblock %}

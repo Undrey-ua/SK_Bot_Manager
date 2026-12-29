@@ -56,6 +56,14 @@ class BrandRepository(BaseRepository):
         await self._session.flush()
         return brand
 
+    async def rename(self, brand_id: int, name: str) -> Brand | None:
+        brand = await self.get_by_id(brand_id)
+        if brand is None:
+            return None
+        brand.name = name.strip()
+        await self._session.flush()
+        return brand
+
     async def set_active(self, brand_id: int, is_active: bool) -> Brand | None:
         brand = await self.get_by_id(brand_id)
         if brand is None:

@@ -1,14 +1,19 @@
 {% extends "base.html" %}
+{% from "partials/multi_select.html" import multi_select %}
 {% block title %}Аналітика — SK Bot Manager{% endblock %}
 {% block content %}
+{% set ns = namespace(manager_options=[]) %}
+{% for m in managers %}
+  {% set ns.manager_options = ns.manager_options + [(m.id, m.name)] %}
+{% endfor %}
 <header class="page-header">
   <h1 class="page-title">Аналітика</h1>
   <p class="page-subtitle">Продажі та стенди</p>
 </header>
 
-<form class="filters filters--panelled{% if section in ('stands', 'sales') %} filters--compact{% endif %}" method="get">
+<form class="filters filters--panelled{% if section in ('stands', 'sales', 'articles') %} filters--compact{% endif %}" method="get">
   <input type="hidden" name="section" value="{{ section }}">
-  {% if section == 'sales' %}
+  {% if section in ('sales', 'articles') %}
   <div class="filters-period-row">
     <div class="filters-section filters-section--period-type">
       <div class="filters-section__head">
@@ -78,56 +83,48 @@
     </div>
     <div class="filters-section__fields">
       {% if can_filter_managers %}
-      <label class="filters__field--manager">
-        Менеджер
-        <select name="manager_id">
-          <option value="">Усі</option>
-          {% for m in managers %}
-          <option value="{{ m.id }}" {% if selected_manager_id == m.id %}selected{% endif %}>{{ m.name }}</option>
-          {% endfor %}
-        </select>
-      </label>
+      <div class="filters__field filters__field--manager">
+        <span>Менеджер</span>
+        {{ multi_select('manager_id', 'Усі', ns.manager_options, selected_manager_ids) }}
+      </div>
       {% endif %}
-      <label class="filters__field--region">
-        Область
-        <select name="region_id">
-          <option value="">Усі області</option>
-          {% for region_id, region_name in filter_regions %}
-          <option value="{{ region_id }}" {% if selected_region_id == region_id %}selected{% endif %}>{{ region_name }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label class="filters__field--city">
-        Місто
-        <select name="city">
-          <option value="">Усі міста</option>
-          {% for city_name in filter_cities %}
-          <option value="{{ city_name }}" {% if selected_city == city_name %}selected{% endif %}>{{ city_name }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label class="filters__field--stand">
-        Стенд
-        <select name="stand_id">
-          <option value="">Усі стенди</option>
-          {% for sid, sname in filter_stands %}
-          <option value="{{ sid }}" {% if selected_stand_id == sid %}selected{% endif %}>{{ sname }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label class="filters__field--brand">
-        Торгова марка
-        <select name="brand_id">
-          <option value="">Усі марки</option>
-          {% for bid, bname in filter_brands %}
-          <option value="{{ bid }}" {% if selected_brand_id == bid %}selected{% endif %}>{{ bname }}</option>
-          {% endfor %}
-        </select>
-      </label>
+      {% if section != 'articles' %}
+      <div class="filters__field filters__field--region">
+        <span>Область</span>
+        {{ multi_select('region_id', 'Усі області', filter_regions, selected_region_ids) }}
+      </div>
+      <div class="filters__field filters__field--city">
+        <span>Місто</span>
+        {% set city_ns = namespace(options=[]) %}
+        {% for city_name in filter_cities %}
+          {% set city_ns.options = city_ns.options + [(city_name, city_name)] %}
+        {% endfor %}
+        {{ multi_select('city', 'Усі міста', city_ns.options, selected_cities) }}
+      </div>
+      {% endif %}
+      {% if section == 'articles' %}
+      <div class="filters__field filters__field--stand">
+        <span>Стенд</span>
+        {{ multi_select('stand_id', 'Усі стенди', filter_stands, selected_stand_ids) }}
+      </div>
+      <div class="filters__field filters__field--client">
+        <span>Клієнт</span>
+        {{ multi_select('client_id', 'Усі клієнти', filter_clients, selected_client_ids) }}
+      </div>
+      {% else %}
+      <div class="filters__field filters__field--stand">
+        <span>Стенд</span>
+        {{ multi_select('stand_id', 'Усі стенди', filter_stands, selected_stand_ids) }}
+      </div>
+      <div class="filters__field filters__field--brand">
+        <span>Торгова марка</span>
+        {{ multi_select('brand_id', 'Усі марки', filter_brands, selected_brand_ids) }}
+      </div>
+      {% endif %}
     </div>
     <div class="filters-section__actions">
       {% if sales_has_filters %}
-      <a href="/analytics?section=sales&amp;period_kind={{ period_kind }}&amp;year={{ year }}{% if period_kind == 'month' %}&amp;month={{ month }}{% endif %}{% if period_kind == 'quarter' %}&amp;quarter={{ quarter }}{% endif %}{% if period_kind == 'halfyear' %}&amp;half={{ half }}{% endif %}" class="btn btn-secondary btn-sm clients-filters__reset">Скинути</a>
+      <a href="/analytics?section={{ section }}&amp;period_kind={{ period_kind }}&amp;year={{ year }}{% if period_kind == 'month' %}&amp;month={{ month }}{% endif %}{% if period_kind == 'quarter' %}&amp;quarter={{ quarter }}{% endif %}{% if period_kind == 'halfyear' %}&amp;half={{ half }}{% endif %}" class="btn btn-secondary btn-sm clients-filters__reset">Скинути</a>
       {% endif %}
       <button type="submit" class="btn btn-primary btn-sm">Оновити</button>
     </div>
@@ -140,43 +137,27 @@
     </div>
     <div class="filters-section__fields">
       {% if can_filter_managers %}
-      <label class="filters__field--manager">
-        Менеджер
-        <select name="manager_id">
-          <option value="">Усі</option>
-          {% for m in managers %}
-          <option value="{{ m.id }}" {% if selected_manager_id == m.id %}selected{% endif %}>{{ m.name }}</option>
-          {% endfor %}
-        </select>
-      </label>
+      <div class="filters__field filters__field--manager">
+        <span>Менеджер</span>
+        {{ multi_select('manager_id', 'Усі', ns.manager_options, selected_manager_ids) }}
+      </div>
       {% endif %}
-      <label class="filters__field--region">
-        Область
-        <select name="region_id">
-          <option value="">Усі області</option>
-          {% for region_id, region_name in filter_regions %}
-          <option value="{{ region_id }}" {% if selected_region_id == region_id %}selected{% endif %}>{{ region_name }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label class="filters__field--city">
-        Місто
-        <select name="city">
-          <option value="">Усі міста</option>
-          {% for city_name in filter_cities %}
-          <option value="{{ city_name }}" {% if selected_city == city_name %}selected{% endif %}>{{ city_name }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label class="filters__field--stand">
-        Стенд
-        <select name="stand_id">
-          <option value="">Усі стенди</option>
-          {% for stand_id, stand_name in filter_stands %}
-          <option value="{{ stand_id }}" {% if selected_stand_id == stand_id %}selected{% endif %}>{{ stand_name }}</option>
-          {% endfor %}
-        </select>
-      </label>
+      <div class="filters__field filters__field--region">
+        <span>Область</span>
+        {{ multi_select('region_id', 'Усі області', filter_regions, selected_region_ids) }}
+      </div>
+      <div class="filters__field filters__field--city">
+        <span>Місто</span>
+        {% set city_ns = namespace(options=[]) %}
+        {% for city_name in filter_cities %}
+          {% set city_ns.options = city_ns.options + [(city_name, city_name)] %}
+        {% endfor %}
+        {{ multi_select('city', 'Усі міста', city_ns.options, selected_cities) }}
+      </div>
+      <div class="filters__field filters__field--stand">
+        <span>Стенд</span>
+        {{ multi_select('stand_id', 'Усі стенди', filter_stands, selected_stand_ids) }}
+      </div>
     </div>
     <div class="filters-section__actions">
       {% if stands_has_filters %}
@@ -188,7 +169,36 @@
   {% endif %}
 </form>
 
-{% if section == 'sales' %}
+{% if section == 'articles' %}
+<p class="muted">Період: <strong>{{ period_label }}</strong> · Всього: <strong>{{ total_sales }} кв. м</strong></p>
+<section class="card">
+  <h2>Продажі по артикулах — {{ period_label }}</h2>
+  <div class="table-wrap">
+    <table class="table--darkhead">
+      <thead>
+        <tr>
+          <th>Стенд</th>
+          <th>Колекція</th>
+          <th>Артикул</th>
+          <th>Продано, кв. м</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in article_sales_rows %}
+        <tr>
+          <td>{{ r.stand }}</td>
+          <td>{{ r.collection }}</td>
+          <td>{{ r.article }}</td>
+          <td>{{ format_qty(r.quantity, decimals=2) }}</td>
+        </tr>
+        {% else %}
+        <tr class="empty-row"><td colspan="4">Немає продажів за обраний період і фільтри</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% elif section == 'sales' %}
 <div class="page-actions sales-actions">
   <p class="muted sales-actions__summary">Період: <strong>{{ period_label }}</strong> · Всього: <strong>{{ total_sales }} кв. м</strong>{% if sales_has_filters %} · застосовано фільтри{% endif %}</p>
   {% if can_create_sale %}
@@ -348,7 +358,8 @@
           <th>Дата додавання</th>
           <th>ТТ</th>
           <th>Юридична назва</th>
-          <th>Бренд</th>
+          <th>Колекція</th>
+          <th>Артикул</th>
           <th>Кількість, кв. м</th>
           <th>Коментар</th>
           {% if can_filter_managers %}<th>Менеджер</th>{% endif %}
@@ -369,8 +380,8 @@
             {{ sale.client.legal_name }}
             {% else %}<span class="muted">—</span>{% endif %}
           </td>
-          <td>{{ brand_label(sale.brand.name) if sale.brand else '—' }}</td>
-          <td>{{ format_qty(sale.quantity, decimals=2) }}</td>
+          <td>{{ sale.article.collection.name if sale.article and sale.article.collection else (brand_label(sale.brand.name) if sale.brand else '—') }}</td>
+          <td>{{ sale.article.code if sale.article else '—' }}</td>
           <td>{{ sale.comment or '—' }}</td>
           {% if can_filter_managers %}<td>{{ credited_manager_name(sale) }}</td>{% endif %}
           <td class="sales-ledger-actions">
@@ -387,7 +398,7 @@
         </tr>
         {% else %}
         <tr class="empty-row">
-          <td colspan="{% if can_filter_managers %}8{% else %}7{% endif %}">Немає продажів за обраний період і фільтри</td>
+          <td colspan="{% if can_filter_managers %}9{% else %}8{% endif %}">Немає продажів за обраний період і фільтри</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -562,8 +573,13 @@
 <script src="/static/stands.js"></script>
 <script src="/static/stands_drilldown.js"></script>
 {% endif %}
-{% if section == 'sales' %}
+{% if section in ('sales', 'articles', 'stands') %}
+<script src="/static/multi_select.js?v=20261230e" defer></script>
+{% endif %}
+{% if section in ('sales', 'articles') %}
 <script src="/static/analytics_filters.js" defer></script>
+{% endif %}
+{% if section == 'sales' %}
 <script src="/static/analytics_lazy.js"></script>
 {% endif %}
 {% if section == 'sales' and can_create_sale %}
@@ -577,6 +593,8 @@ setupCascadeForm({
   regionId: "sale-region",
   clientId: "sale-client",
   brandId: "sale-brand",
+  articleId: "sale-article",
+  articleRequired: true,
   errorId: "sale-error",
   openSelector: "[data-open-sale]",
 });

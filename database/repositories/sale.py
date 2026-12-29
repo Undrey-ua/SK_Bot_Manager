@@ -7,7 +7,16 @@ from sqlalchemy import Integer, and_, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from database.models import Brand, Client, Sale, User, UserRole
+from database.models import (
+    Article,
+    Brand,
+    Client,
+    ClientStand,
+    Collection,
+    Sale,
+    User,
+    UserRole,
+)
 from database.repositories.base import BaseRepository
 
 
@@ -19,7 +28,13 @@ class SaleRepository(BaseRepository):
         return (
             selectinload(Sale.manager).selectinload(User.supervisor),
             selectinload(Sale.client).selectinload(Client.region),
+            selectinload(Sale.client)
+            .selectinload(Client.stand_links)
+            .selectinload(ClientStand.stand),
             selectinload(Sale.brand),
+            selectinload(Sale.article)
+            .selectinload(Article.collection)
+            .selectinload(Collection.stand),
         )
 
     @staticmethod
@@ -45,6 +60,25 @@ class SaleRepository(BaseRepository):
         )
         return or_(Sale.manager_id == manager_id, Sale.manager_id.in_(team))
 
+    @classmethod
+    def _manager_scope_any(
+        cls,
+        manager_id: int | None = None,
+        manager_ids: tuple[int, ...] | list[int] | set[int] | None = None,
+    ):
+        ids: list[int] = []
+        seen: set[int] = set()
+        for item in ((manager_id,) if manager_id is not None else ()) + tuple(manager_ids or ()):
+            if item in seen:
+                continue
+            seen.add(item)
+            ids.append(item)
+        if not ids:
+            return None
+        if len(ids) == 1:
+            return cls._manager_scope(ids[0])
+        return or_(*(cls._manager_scope(item) for item in ids))
+
     async def create(
         self,
         *,
@@ -55,11 +89,13 @@ class SaleRepository(BaseRepository):
         sold_at: date,
         comment: str | None,
         from_swatch: bool = False,
+        article_id: int | None = None,
     ) -> Sale:
         sale = Sale(
             manager_id=manager_id,
             client_id=client_id,
             brand_id=brand_id,
+            article_id=article_id,
             quantity=quantity,
             sold_at=sold_at,
             comment=comment,
@@ -73,10 +109,12 @@ class SaleRepository(BaseRepository):
         self,
         *,
         manager_id: int | None = None,
+        manager_ids: tuple[int, ...] | list[int] | None = None,
     ) -> dict[int, date]:
         stmt = select(Sale.client_id, func.min(Sale.sold_at)).group_by(Sale.client_id)
-        if manager_id is not None:
-            stmt = stmt.where(self._manager_scope(manager_id))
+        scope = self._manager_scope_any(manager_id, manager_ids)
+        if scope is not None:
+            stmt = stmt.where(scope)
         result = await self._session.execute(stmt)
         return {int(client_id): sold for client_id, sold in result.all()}
 
@@ -86,6 +124,7 @@ class SaleRepository(BaseRepository):
         end: date,
         *,
         manager_id: int | None = None,
+        manager_ids: tuple[int, ...] | list[int] | None = None,
     ) -> list[Sale]:
         stmt = (
             select(Sale)
@@ -93,8 +132,9 @@ class SaleRepository(BaseRepository):
             .options(*self._detail_options())
             .order_by(Sale.sold_at.desc(), Sale.id.desc())
         )
-        if manager_id is not None:
-            stmt = stmt.where(self._manager_scope(manager_id))
+        scope = self._manager_scope_any(manager_id, manager_ids)
+        if scope is not None:
+            stmt = stmt.where(scope)
         result = await self._session.execute(stmt)
         return list(result.scalars().unique().all())
 
@@ -104,13 +144,15 @@ class SaleRepository(BaseRepository):
         end: date,
         *,
         manager_id: int | None = None,
+        manager_ids: tuple[int, ...] | list[int] | None = None,
     ) -> Decimal:
         stmt = select(func.coalesce(func.sum(Sale.quantity), 0)).where(
             Sale.sold_at >= start,
             Sale.sold_at < end,
         )
-        if manager_id is not None:
-            stmt = stmt.where(self._manager_scope(manager_id))
+        scope = self._manager_scope_any(manager_id, manager_ids)
+        if scope is not None:
+            stmt = stmt.where(scope)
         result = await self._session.execute(stmt)
         return Decimal(str(result.scalar_one()))
 
@@ -196,6 +238,8 @@ class SaleRepository(BaseRepository):
         sold_at: date,
         comment: str | None,
         from_swatch: bool | None = None,
+        article_id: int | None = None,
+        update_article: bool = False,
     ) -> Sale | None:
         sale = await self.get_by_id(sale_id)
         if sale is None:
@@ -207,6 +251,8 @@ class SaleRepository(BaseRepository):
         sale.comment = comment
         if from_swatch is not None:
             sale.from_swatch = from_swatch
+        if update_article:
+            sale.article_id = article_id
         await self._session.flush()
         return sale
 

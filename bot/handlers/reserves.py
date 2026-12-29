@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bot.keyboards.inline import back_to_menu_keyboard, main_menu_keyboard
 from bot.notifications.reserve_broadcast import broadcast_new_reserve
 from bot.keyboards.reserves import (
+    reserve_articles_keyboard,
+    reserve_collections_keyboard,
     reserve_owner_actions_keyboard,
     reserve_view_keyboard,
     reserves_clients_keyboard,
@@ -18,11 +20,14 @@ from bot.keyboards.reserves import (
     reserves_list_keyboard,
     reserves_regions_keyboard,
 )
+from bot.keyboards.sales import sale_articles_keyboard, sale_collections_keyboard
 from bot.services.client import ClientService
 from bot.services.region import RegionService
 from bot.services.reserve import ReserveService
 from bot.services.user import UserService
 from bot.services.brand import BrandService
+from bot.services.catalog import CatalogService
+from utils.catalog import reserve_material_label
 from bot.states.reserve import ReserveStates
 from bot.utils.formatting import html_text
 from bot.utils.roles import effective_manager_id
@@ -188,6 +193,7 @@ async def reserve_pick_client(
     state: FSMContext,
     db_user: User,
     client_service: ClientService,
+    catalog_service: CatalogService,
 ) -> None:
     await callback.answer()
     if callback.message is None:
@@ -201,6 +207,13 @@ async def reserve_pick_client(
     data = await state.get_data()
     material = str(data.get("material") or "").strip()
     if data.get("from_stock") and material:
+        matched = await catalog_service.match_article_from_material(material)
+        if matched is not None:
+            await state.update_data(
+                article_id=matched.id,
+                article_code=matched.code,
+                collection_id=matched.collection_id,
+            )
         await state.set_state(ReserveStates.enter_quantity)
         await callback.message.edit_text(
             f"Клієнт: <b>{html_text(client.name)}</b>\n"
@@ -208,9 +221,150 @@ async def reserve_pick_client(
             "Введіть кількість (кв. м), наприклад <code>12.5</code>:",
         )
         return
-    await state.set_state(ReserveStates.enter_material)
+    collections = await catalog_service.collections_for_client(client)
+    if not collections:
+        await state.set_state(ReserveStates.enter_material)
+        await callback.message.edit_text(
+            f"Клієнт: <b>{client.name}</b>\n\nВведіть матеріал (довільний текст):",
+        )
+        return
+    await state.update_data(allowed_collection_ids=[c.id for c in collections])
+    await state.set_state(ReserveStates.select_collection)
     await callback.message.edit_text(
-        f"Клієнт: <b>{client.name}</b>\n\nВведіть матеріал (довільний текст):",
+        f"Клієнт: <b>{html_text(client.name)}</b>\n\nОберіть колекцію:",
+        reply_markup=reserve_collections_keyboard(collections),
+    )
+
+
+@router.callback_query(F.data == "reserve:back:clients")
+async def reserve_back_clients(
+    callback: CallbackQuery,
+    state: FSMContext,
+    db_user: User,
+    client_service: ClientService,
+) -> None:
+    await callback.answer()
+    if callback.message is None:
+        return
+    data = await state.get_data()
+    region_id = data.get("region_id")
+    if not region_id:
+        await callback.answer("Дані втрачено. Почніть спочатку.", show_alert=True)
+        return
+    clients = await client_service.list_by_manager_and_region(
+        effective_manager_id(db_user), int(region_id), exclude_potential=True
+    )
+    await state.set_state(ReserveStates.select_client)
+    await callback.message.edit_text(
+        f"Область: <b>{data.get('region_name', '')}</b>\n\nОберіть клієнта:",
+        reply_markup=reserves_clients_keyboard(clients),
+    )
+
+
+@router.callback_query(F.data == "reserve:back:collections")
+async def reserve_back_collections(
+    callback: CallbackQuery,
+    state: FSMContext,
+    catalog_service: CatalogService,
+    client_service: ClientService,
+    db_user: User,
+) -> None:
+    await callback.answer()
+    if callback.message is None:
+        return
+    data = await state.get_data()
+    client_id = data.get("client_id")
+    if not client_id:
+        await callback.answer("Дані втрачено. Почніть спочатку.", show_alert=True)
+        return
+    client = await client_service.get_by_id(int(client_id))
+    if client is None or client.manager_id != effective_manager_id(db_user):
+        await callback.answer("Клієнта не знайдено", show_alert=True)
+        return
+    collections = await catalog_service.collections_for_client(client)
+    await state.set_state(ReserveStates.select_collection)
+    await callback.message.edit_text(
+        f"Клієнт: <b>{html_text(client.name)}</b>\n\nОберіть колекцію:",
+        reply_markup=reserve_collections_keyboard(collections),
+    )
+
+
+@router.callback_query(
+    ReserveStates.select_collection,
+    F.data.startswith("reserve:collection:"),
+)
+async def reserve_pick_collection(
+    callback: CallbackQuery,
+    state: FSMContext,
+    catalog_service: CatalogService,
+) -> None:
+    await callback.answer()
+    if callback.message is None:
+        return
+    collection_id = int(callback.data.split(":")[-1])
+    data = await state.get_data()
+    allowed = set(data.get("allowed_collection_ids") or [])
+    if allowed and collection_id not in allowed:
+        await callback.answer("Ця колекція недоступна для клієнта", show_alert=True)
+        return
+    collection = await catalog_service.get_collection(collection_id)
+    if collection is None:
+        await callback.answer("Колекцію не знайдено", show_alert=True)
+        return
+    articles = [row for row in collection.articles if row.is_active]
+    articles.sort(key=lambda row: (row.sort_order, row.code))
+    await state.update_data(
+        collection_id=collection.id,
+        collection_name=collection.name,
+        brand_id=collection.brand_id,
+    )
+    if not articles:
+        await state.update_data(material=collection.name, article_id=None)
+        await state.set_state(ReserveStates.enter_quantity)
+        await callback.message.edit_text(
+            f"Колекція: <b>{html_text(collection.name)}</b>\n\n"
+            "Введіть кількість (кв. м), наприклад <code>12.5</code>:",
+        )
+        return
+    await state.set_state(ReserveStates.select_article)
+    await callback.message.edit_text(
+        f"Колекція: <b>{html_text(collection.name)}</b>\n\nОберіть артикул:",
+        reply_markup=reserve_articles_keyboard(articles),
+    )
+
+
+@router.callback_query(
+    ReserveStates.select_article,
+    F.data.startswith("reserve:article:"),
+)
+async def reserve_pick_article(
+    callback: CallbackQuery,
+    state: FSMContext,
+    catalog_service: CatalogService,
+) -> None:
+    await callback.answer()
+    if callback.message is None:
+        return
+    article_id = int(callback.data.split(":")[-1])
+    article = await catalog_service.get_article(article_id)
+    data = await state.get_data()
+    if (
+        article is None
+        or not article.is_active
+        or article.collection_id != data.get("collection_id")
+    ):
+        await callback.answer("Артикул не знайдено", show_alert=True)
+        return
+    material = reserve_material_label(str(data.get("collection_name") or ""), article.code)
+    await state.update_data(
+        article_id=article.id,
+        article_code=article.code,
+        material=material,
+    )
+    await state.set_state(ReserveStates.enter_quantity)
+    await callback.message.edit_text(
+        f"Артикул: <b>{html_text(article.code)}</b>\n\n"
+        "Введіть кількість (кв. м), наприклад <code>12.5</code>:",
     )
 
 
@@ -284,6 +438,7 @@ async def reserve_quantity(
             material=str(data["material"]),
             quantity=qty,
             created_by_id=db_user.id,
+            article_id=int(data["article_id"]) if data.get("article_id") else None,
         )
     except Exception as exc:
         logger.exception("Failed to create reserve")
@@ -373,6 +528,7 @@ async def reserve_sale_start(
     db_user: User,
     reserve_service: ReserveService,
     brand_service: BrandService,
+    catalog_service: CatalogService,
     client_service: ClientService,
 ) -> None:
     await callback.answer()
@@ -394,10 +550,11 @@ async def reserve_sale_start(
         await callback.message.edit_text("Клієнта не знайдено.", reply_markup=reserves_hub_keyboard())
         return
     brands = await brand_service.brands_for_client_stands(client)
-    if not brands:
+    collections = await catalog_service.collections_for_client(client)
+    if not brands and not collections:
         await callback.message.edit_text(
             f"💰 <b>Продаж із резерву</b>\n\n"
-            f"У клієнта <b>{client.name}</b> немає стендів і свотчів із відомими брендами.",
+            f"У клієнта <b>{client.name}</b> немає стендів і свотчів із відомими колекціями.",
             reply_markup=reserves_hub_keyboard(),
         )
         return
@@ -408,6 +565,10 @@ async def reserve_sale_start(
     stand_brand_ids = {b.id for b in brands_from_stands(client, all_brands)}
     swatch_brand_ids = {b.id for b in brands_from_swatches(client, all_brands)}
 
+    article = r.article
+    if article is None:
+        article = await catalog_service.match_article_from_material(r.material)
+
     await state.clear()
     await state.update_data(
         from_reserve=True,
@@ -416,48 +577,157 @@ async def reserve_sale_start(
         client_name=r.client.name,
         reserve_qty=str(r.quantity),
         allowed_brand_ids=[b.id for b in brands],
+        allowed_collection_ids=[c.id for c in collections],
         stand_brand_ids=list(stand_brand_ids),
         swatch_brand_ids=list(swatch_brand_ids),
+        article_id=article.id if article is not None else None,
+        article_code=article.code if article is not None else None,
+        collection_id=article.collection_id if article is not None else None,
+        brand_id=article.collection.brand_id if article is not None and article.collection else None,
+        brand_name=article.collection.name if article is not None and article.collection else None,
     )
+    if article is not None and article.collection is not None:
+        await state.set_state("reserve_sale:qty")
+        await callback.message.edit_text(
+            f"💰 <b>Продаж із резерву</b>\n\n"
+            f"Клієнт: <b>{r.client.name}</b>\n"
+            f"Колекція: <b>{article.collection.name}</b>\n"
+            f"Артикул: <b>{article.code}</b>\n\n"
+            f"Введіть кількість (кв. м). Поточний резерв: <b>{r.quantity}</b>",
+        )
+        return
     await state.set_state("reserve_sale:brand")
     hint = "за стендами клієнта"
     if swatch_brand_ids and not stand_brand_ids:
         hint = "за свотчами клієнта"
     elif swatch_brand_ids:
         hint = "за стендами та свотчами клієнта"
+    markup = (
+        sale_collections_keyboard(collections, back="reserve:hub")
+        if collections
+        else sale_brands_keyboard(brands)
+    )
     await callback.message.edit_text(
         f"💰 <b>Продаж із резерву</b>\n\n"
         f"Клієнт: <b>{r.client.name}</b>\n\n"
-        f"Оберіть торгову марку ({hint}):",
-        reply_markup=sale_brands_keyboard(brands),
+        f"Оберіть колекцію ({hint}):",
+        reply_markup=markup,
     )
 
 
-@router.callback_query(StateFilter("reserve_sale:brand"), F.data.startswith("sale:brand:"))
+@router.callback_query(
+    StateFilter("reserve_sale:brand"),
+    F.data.startswith("sale:brand:") | F.data.startswith("sale:collection:"),
+)
 async def reserve_sale_pick_brand(
     callback: CallbackQuery,
     state: FSMContext,
     brand_service: BrandService,
+    catalog_service: CatalogService,
 ) -> None:
     await callback.answer()
     if callback.message is None:
         return
+    if (callback.data or "").startswith("sale:collection:"):
+        collection_id = int(callback.data.split(":")[-1])
+        collection = await catalog_service.get_collection(collection_id)
+        if collection is None:
+            await callback.answer("Колекцію не знайдено", show_alert=True)
+            return
+        brand_id = collection.brand_id
+        brand_name = collection.name
+        articles = [row for row in collection.articles if row.is_active]
+        articles.sort(key=lambda row: (row.sort_order, row.code))
+        await state.update_data(
+            collection_id=collection.id,
+            brand_id=brand_id,
+            brand_name=brand_name,
+        )
+        if articles:
+            await state.set_state("reserve_sale:article")
+            await callback.message.edit_text(
+                f"Колекція: <b>{brand_name}</b>\n\nОберіть артикул:",
+                reply_markup=sale_articles_keyboard(articles, back="reserve:hub"),
+            )
+            return
+        await state.update_data(article_id=None, article_code=None)
+        await state.set_state("reserve_sale:qty")
+        data = await state.get_data()
+        await callback.message.edit_text(
+            f"Введіть кількість (кв. м). Поточний резерв: <b>{data.get('reserve_qty')}</b>",
+        )
+        return
+
     brand_id = int(callback.data.split(":")[-1])
     data = await state.get_data()
     allowed = set(data.get("allowed_brand_ids") or [])
     if allowed and brand_id not in allowed:
-        await callback.answer("Цей бренд недоступний для клієнта", show_alert=True)
+        await callback.answer("Ця колекція недоступна для клієнта", show_alert=True)
+        return
+    collection = await catalog_service.get_collection_by_brand(brand_id)
+    if collection is not None:
+        articles = [row for row in collection.articles if row.is_active]
+        articles.sort(key=lambda row: (row.sort_order, row.code))
+        await state.update_data(
+            collection_id=collection.id,
+            brand_id=collection.brand_id,
+            brand_name=collection.name,
+        )
+        if articles:
+            await state.set_state("reserve_sale:article")
+            await callback.message.edit_text(
+                f"Колекція: <b>{collection.name}</b>\n\nОберіть артикул:",
+                reply_markup=sale_articles_keyboard(articles, back="reserve:hub"),
+            )
+            return
+        await state.update_data(article_id=None, article_code=None)
+        await state.set_state("reserve_sale:qty")
+        data = await state.get_data()
+        await callback.message.edit_text(
+            f"Введіть кількість (кв. м). Поточний резерв: <b>{data.get('reserve_qty')}</b>",
+        )
         return
     brand = await brand_service.get_by_id(brand_id)
     if brand is None:
-        await callback.answer("Бренд не знайдено", show_alert=True)
+        await callback.answer("Колекцію не знайдено", show_alert=True)
         return
     from bot.utils.client_brands import brand_button_label
 
-    await state.update_data(brand_id=brand_id, brand_name=brand_button_label(brand))
+    await state.update_data(
+        brand_id=brand_id,
+        brand_name=brand_button_label(brand),
+        article_id=None,
+    )
     await state.set_state("reserve_sale:qty")
     data = await state.get_data()
     await callback.message.edit_text(
+        f"Введіть кількість (кв. м). Поточний резерв: <b>{data.get('reserve_qty')}</b>",
+    )
+
+
+@router.callback_query(StateFilter("reserve_sale:article"), F.data.startswith("sale:article:"))
+async def reserve_sale_pick_article(
+    callback: CallbackQuery,
+    state: FSMContext,
+    catalog_service: CatalogService,
+) -> None:
+    await callback.answer()
+    if callback.message is None:
+        return
+    article_id = int(callback.data.split(":")[-1])
+    article = await catalog_service.get_article(article_id)
+    data = await state.get_data()
+    if (
+        article is None
+        or not article.is_active
+        or article.collection_id != data.get("collection_id")
+    ):
+        await callback.answer("Артикул не знайдено", show_alert=True)
+        return
+    await state.update_data(article_id=article.id, article_code=article.code)
+    await state.set_state("reserve_sale:qty")
+    await callback.message.edit_text(
+        f"Артикул: <b>{article.code}</b>\n\n"
         f"Введіть кількість (кв. м). Поточний резерв: <b>{data.get('reserve_qty')}</b>",
     )
 

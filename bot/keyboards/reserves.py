@@ -3,7 +3,7 @@ from __future__ import annotations
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-from database.models import Client, ManagerRegion, Reserve
+from database.models import Article, Client, Collection, ManagerRegion, Reserve
 
 
 def reserves_hub_keyboard() -> InlineKeyboardMarkup:
@@ -59,6 +59,38 @@ def reserve_owner_actions_keyboard(reserve_id: int) -> InlineKeyboardMarkup:
     builder.row(InlineKeyboardButton(text="❌ Скасувати", callback_data=f"reserve:cancel:{reserve_id}"))
     builder.row(InlineKeyboardButton(text="💰 Продаж", callback_data=f"reserve:sale:{reserve_id}"))
     builder.row(InlineKeyboardButton(text="◀️ Назад", callback_data="reserve:list"))
+    return builder.as_markup()
+
+
+def reserve_collections_keyboard(collections: list[Collection]) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for collection in collections:
+        builder.row(
+            InlineKeyboardButton(
+                text=collection.name[:60],
+                callback_data=f"reserve:collection:{collection.id}",
+            )
+        )
+    builder.row(InlineKeyboardButton(text="◀️ Назад", callback_data="reserve:back:clients"))
+    return builder.as_markup()
+
+
+def reserve_articles_keyboard(articles: list[Article]) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    row: list[InlineKeyboardButton] = []
+    for article in articles:
+        row.append(
+            InlineKeyboardButton(
+                text=article.code[:32],
+                callback_data=f"reserve:article:{article.id}",
+            )
+        )
+        if len(row) == 2:
+            builder.row(*row)
+            row = []
+    if row:
+        builder.row(*row)
+    builder.row(InlineKeyboardButton(text="◀️ Назад", callback_data="reserve:back:collections"))
     return builder.as_markup()
 
 

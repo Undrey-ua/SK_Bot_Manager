@@ -31,10 +31,12 @@ async def init_db(container) -> None:
 
     async with container.session_factory() as session:
         from database.brand_sync import sync_brand_split
+        from database.catalog_sync import ensure_catalog
 
         stand_service = container.stand_service(session)
         await stand_service.seed_defaults()
         await sync_brand_split(session)
+        await ensure_catalog(container.engine, session)
         await session.commit()
 
     logger.info("Database tables verified")

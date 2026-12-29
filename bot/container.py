@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, AsyncSession
 
 from bot.services.brand import BrandService
+from bot.services.catalog import CatalogService
 from bot.services.client import ClientService
 from bot.services.region import RegionService
 from bot.services.sale import SaleService
@@ -54,6 +55,9 @@ class Container:
 
     def brand_service(self, session: AsyncSession) -> BrandService:
         return BrandService(BrandRepository(session))
+
+    def catalog_service(self, session: AsyncSession) -> CatalogService:
+        return CatalogService(session)
 
     def sale_service(self, session: AsyncSession) -> SaleService:
         return SaleService(SaleRepository(session))

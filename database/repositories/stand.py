@@ -37,6 +37,14 @@ class StandRepository(BaseRepository):
         await self._session.flush()
         return stand
 
+    async def rename(self, stand_id: int, name: str) -> Stand | None:
+        stand = await self.get_by_id(stand_id)
+        if stand is None:
+            return None
+        stand.name = name.strip()
+        await self._session.flush()
+        return stand
+
     async def set_active(self, stand_id: int, is_active: bool) -> Stand | None:
         stand = await self.get_by_id(stand_id)
         if stand is None:

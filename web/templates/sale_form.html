@@ -22,10 +22,18 @@
         {% endfor %}
       </select>
     </label>
-    <label>Торгова марка
-      <select name="brand_id" required>
+    <label>Колекція
+      <select name="brand_id" id="sale-edit-brand" required>
         {% for b in brands %}
         <option value="{{ b.id }}" {% if sale.brand_id == b.id %}selected{% endif %}>{{ brand_label(b.name) }}{% if not b.is_active %} (до поділу){% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Артикул
+      <select name="article_id" id="sale-edit-article">
+        <option value="">Без артикула</option>
+        {% for article in articles %}
+        <option value="{{ article.id }}" {% if sale.article_id == article.id %}selected{% endif %}>{{ article.code }}</option>
         {% endfor %}
       </select>
     </label>
@@ -44,4 +52,38 @@
     </div>
   </form>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const brandSel = document.getElementById("sale-edit-brand");
+  const articleSel = document.getElementById("sale-edit-article");
+  if (!brandSel || !articleSel) return;
+  const currentArticle = "{{ sale.article_id or '' }}";
+
+  async function loadArticles() {
+    const brandId = brandSel.value;
+    articleSel.innerHTML = '<option value="">Без артикула</option>';
+    if (!brandId) return;
+    const res = await fetch(`/api/form/articles?brand_id=${encodeURIComponent(brandId)}`, {
+      credentials: "same-origin",
+    });
+    if (!res.ok) return;
+    const articles = await res.json();
+    articles.forEach((item) => {
+      const opt = document.createElement("option");
+      opt.value = String(item.id);
+      opt.textContent = item.name;
+      articleSel.appendChild(opt);
+    });
+    if (currentArticle && Array.from(articleSel.options).some((o) => o.value === currentArticle)) {
+      articleSel.value = currentArticle;
+    }
+    articleSel.required = articles.length > 0;
+  }
+
+  brandSel.addEventListener("change", loadArticles);
+  loadArticles();
+})();
+</script>
 {% endblock %}

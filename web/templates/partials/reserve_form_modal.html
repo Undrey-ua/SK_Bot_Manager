@@ -6,8 +6,8 @@
       <button type="button" class="modal__close" data-close-modal aria-label="Закрити">×</button>
     </header>
     <p class="modal__hint muted">
-      {% if can_pick_reserve_manager %}Менеджер → область → клієнт → матеріал → кількість (кв. м)
-      {% else %}Область → клієнт → матеріал → кількість (кв. м){% endif %}
+      {% if can_pick_reserve_manager %}Менеджер → область → клієнт → колекція → артикул → кількість (кв. м)
+      {% else %}Область → клієнт → колекція → артикул → кількість (кв. м){% endif %}
     </p>
     <form method="post" action="/reserves/new" id="reserve-form" class="stand-move-form">
       {% if selected_manager_id %}<input type="hidden" name="return_manager_id" value="{{ selected_manager_id }}">{% endif %}
@@ -31,9 +31,17 @@
           <option value="">Спочатку оберіть область</option>
         </select>
       </label>
-      <label>Матеріал
-        <input type="text" name="material" id="reserve-material" required placeholder="Назва матеріалу">
+      <label>Колекція
+        <select name="brand_id" id="reserve-brand" required disabled>
+          <option value="">Спочатку оберіть клієнта</option>
+        </select>
       </label>
+      <label>Артикул
+        <select name="article_id" id="reserve-article" required disabled>
+          <option value="">Спочатку оберіть колекцію</option>
+        </select>
+      </label>
+      <input type="hidden" name="material" id="reserve-material" value="">
       <label>Кількість, кв. м
         <input type="text" name="quantity" id="reserve-quantity" required inputmode="decimal" placeholder="12.5">
       </label>

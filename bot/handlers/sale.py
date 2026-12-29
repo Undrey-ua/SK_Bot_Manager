@@ -8,13 +8,16 @@ from aiogram.types import CallbackQuery, Message
 
 from bot.keyboards.inline import back_to_menu_keyboard, main_menu_keyboard
 from bot.keyboards.sales import (
+    sale_articles_keyboard,
     sale_brands_keyboard,
     sale_clients_keyboard,
+    sale_collections_keyboard,
     sale_period_keyboard,
     sale_regions_keyboard,
     sale_skip_comment_keyboard,
 )
 from bot.services.brand import BrandService
+from bot.services.catalog import CatalogService
 from bot.services.client import ClientService
 from bot.services.region import RegionService
 from bot.services.reserve import ReserveService
@@ -134,6 +137,7 @@ async def pick_client(
     db_user: User,
     client_service: ClientService,
     brand_service: BrandService,
+    catalog_service: CatalogService,
 ) -> None:
     await callback.answer()
     if callback.message is None:
@@ -147,7 +151,8 @@ async def pick_client(
         return
 
     brands = await brand_service.brands_for_client_stands(client)
-    if not brands:
+    collections = await catalog_service.collections_for_client(client)
+    if not brands and not collections:
         data = await state.get_data()
         region_id = data.get("region_id")
         if region_id:
@@ -177,6 +182,7 @@ async def pick_client(
         client_id=client.id,
         client_name=client.name,
         allowed_brand_ids=[b.id for b in brands],
+        allowed_collection_ids=[c.id for c in collections],
         stand_brand_ids=list(stand_brand_ids),
         swatch_brand_ids=list(swatch_brand_ids),
     )
@@ -186,11 +192,108 @@ async def pick_client(
         hint = "за свотчами клієнта"
     elif swatch_brand_ids:
         hint = "за стендами та свотчами клієнта"
+    markup = (
+        sale_collections_keyboard(collections)
+        if collections
+        else sale_brands_keyboard(brands)
+    )
     await _edit_step(
         callback.message,
         f"Клієнт: <b>{client.name}</b>\n\n"
-        f"Оберіть торгову марку ({hint}):",
-        reply_markup=sale_brands_keyboard(brands),
+        f"Оберіть колекцію ({hint}):",
+        reply_markup=markup,
+    )
+
+
+async def _ask_quantity(message, state: FSMContext, *, title: str) -> None:
+    await state.set_state(SaleStates.enter_quantity)
+    await _edit_step(
+        message,
+        f"{title}\n\n"
+        "Введіть кількість (кв. м), наприклад <code>12.5</code>:",
+    )
+
+
+@router.callback_query(
+    SaleStates.select_brand,
+    F.data.startswith("sale:collection:"),
+)
+async def pick_collection(
+    callback: CallbackQuery,
+    state: FSMContext,
+    catalog_service: CatalogService,
+) -> None:
+    await callback.answer()
+    if callback.message is None:
+        return
+
+    collection_id = int(callback.data.split(":")[-1])
+    data = await state.get_data()
+    allowed = set(data.get("allowed_collection_ids") or [])
+    if allowed and collection_id not in allowed:
+        await callback.answer("Ця колекція недоступна для клієнта", show_alert=True)
+        return
+    collection = await catalog_service.get_collection(collection_id)
+    if collection is None or collection.brand is None:
+        await callback.answer("Колекцію не знайдено", show_alert=True)
+        return
+
+    await state.update_data(
+        collection_id=collection.id,
+        brand_id=collection.brand_id,
+        brand_name=collection.name,
+        article_id=None,
+        article_code=None,
+    )
+    articles = [
+        row for row in collection.articles if row.is_active
+    ]
+    articles.sort(key=lambda row: (row.sort_order, row.code))
+    if not articles:
+        await _ask_quantity(
+            callback.message,
+            state,
+            title=f"Колекція: <b>{collection.name}</b>",
+        )
+        return
+    await state.set_state(SaleStates.select_article)
+    await _edit_step(
+        callback.message,
+        f"Колекція: <b>{collection.name}</b>\n\nОберіть артикул:",
+        reply_markup=sale_articles_keyboard(articles),
+    )
+
+
+@router.callback_query(
+    SaleStates.select_article,
+    F.data.startswith("sale:article:"),
+)
+async def pick_article(
+    callback: CallbackQuery,
+    state: FSMContext,
+    catalog_service: CatalogService,
+) -> None:
+    await callback.answer()
+    if callback.message is None:
+        return
+    article_id = int(callback.data.split(":")[-1])
+    article = await catalog_service.get_article(article_id)
+    data = await state.get_data()
+    if (
+        article is None
+        or not article.is_active
+        or article.collection_id != data.get("collection_id")
+    ):
+        await callback.answer("Артикул не знайдено", show_alert=True)
+        return
+    await state.update_data(article_id=article.id, article_code=article.code)
+    await _ask_quantity(
+        callback.message,
+        state,
+        title=(
+            f"Колекція: <b>{data.get('brand_name', '')}</b>\n"
+            f"Артикул: <b>{article.code}</b>"
+        ),
     )
 
 
@@ -202,6 +305,7 @@ async def pick_brand(
     callback: CallbackQuery,
     state: FSMContext,
     brand_service: BrandService,
+    catalog_service: CatalogService,
 ) -> None:
     await callback.answer()
     if callback.message is None:
@@ -211,23 +315,48 @@ async def pick_brand(
     data = await state.get_data()
     allowed = set(data.get("allowed_brand_ids") or [])
     if allowed and brand_id not in allowed:
-        await callback.answer("Цей бренд недоступний для клієнта", show_alert=True)
+        await callback.answer("Ця колекція недоступна для клієнта", show_alert=True)
+        return
+
+    collection = await catalog_service.get_collection_by_brand(brand_id)
+    if collection is not None:
+        await state.update_data(
+            collection_id=collection.id,
+            brand_id=collection.brand_id,
+            brand_name=collection.name,
+            article_id=None,
+            article_code=None,
+        )
+        articles = [row for row in collection.articles if row.is_active]
+        articles.sort(key=lambda row: (row.sort_order, row.code))
+        if not articles:
+            await _ask_quantity(
+                callback.message,
+                state,
+                title=f"Колекція: <b>{collection.name}</b>",
+            )
+            return
+        await state.set_state(SaleStates.select_article)
+        await _edit_step(
+            callback.message,
+            f"Колекція: <b>{collection.name}</b>\n\nОберіть артикул:",
+            reply_markup=sale_articles_keyboard(articles),
+        )
         return
 
     brand = await brand_service.get_by_id(brand_id)
     if brand is None:
-        await callback.answer("Бренд не знайдено", show_alert=True)
+        await callback.answer("Колекцію не знайдено", show_alert=True)
         return
 
     from bot.utils.client_brands import brand_button_label
 
     label = brand_button_label(brand)
-    await state.update_data(brand_id=brand.id, brand_name=label)
-    await state.set_state(SaleStates.enter_quantity)
-    await _edit_step(
+    await state.update_data(brand_id=brand.id, brand_name=label, article_id=None)
+    await _ask_quantity(
         callback.message,
-        f"Бренд: <b>{label}</b>\n\n"
-        "Введіть кількість (кв. м), наприклад <code>12.5</code>:",
+        state,
+        title=f"Колекція: <b>{label}</b>",
     )
 
 
@@ -356,6 +485,7 @@ async def _save_sale(
         sold_at=sold_at,
         comment=comment,
         from_swatch=from_swatch,
+        article_id=int(data["article_id"]) if data.get("article_id") else None,
     )
     if data.get("from_reserve") and data.get("reserve_id"):
         marked = await reserve_service.mark_sold(int(data["reserve_id"]))
@@ -369,7 +499,8 @@ async def _save_sale(
     await reply_target.answer(
         f"✅ <b>Продаж #{sale.id} збережено</b>\n\n"
         f"Клієнт: {data.get('client_name', '')}\n"
-        f"Бренд: {data.get('brand_name', '')}\n"
+        f"Колекція: {data.get('brand_name', '')}\n"
+        f"Артикул: {data.get('article_code') or '—'}\n"
         f"Кількість: {data['quantity']} кв. м\n"
         f"Період: {month_label} {sold_at.year}"
         f"{comment_line}",
@@ -438,6 +569,7 @@ async def back_brand(
     db_user: User,
     client_service: ClientService,
     brand_service: BrandService,
+    catalog_service: CatalogService,
 ) -> None:
     await callback.answer()
     if callback.message is None:
@@ -452,6 +584,7 @@ async def back_brand(
         await callback.answer("Клієнта не знайдено", show_alert=True)
         return
     brands = await brand_service.brands_for_client_stands(client)
+    collections = await catalog_service.collections_for_client(client)
     from bot.utils.client_brands import brands_from_stands, brands_from_swatches
 
     all_brands = await brand_service.list_active()
@@ -459,6 +592,7 @@ async def back_brand(
     swatch_brand_ids = {b.id for b in brands_from_swatches(client, all_brands)}
     await state.update_data(
         allowed_brand_ids=[b.id for b in brands],
+        allowed_collection_ids=[c.id for c in collections],
         stand_brand_ids=list(stand_brand_ids),
         swatch_brand_ids=list(swatch_brand_ids),
     )
@@ -468,11 +602,16 @@ async def back_brand(
         hint = "за свотчами клієнта"
     elif swatch_brand_ids:
         hint = "за стендами та свотчами клієнта"
+    markup = (
+        sale_collections_keyboard(collections)
+        if collections
+        else sale_brands_keyboard(brands)
+    )
     await _edit_step(
         callback.message,
         f"Клієнт: <b>{client.name}</b>\n\n"
-        f"Оберіть торгову марку ({hint}):",
-        reply_markup=sale_brands_keyboard(brands),
+        f"Оберіть колекцію ({hint}):",
+        reply_markup=markup,
     )
 
 
@@ -483,9 +622,15 @@ async def back_quantity(callback: CallbackQuery, state: FSMContext) -> None:
         return
     data = await state.get_data()
     await state.set_state(SaleStates.enter_quantity)
+    article_line = (
+        f"Артикул: <b>{data.get('article_code')}</b>\n\n"
+        if data.get("article_code")
+        else "\n"
+    )
     await _edit_step(
         callback.message,
-        f"Бренд: <b>{data.get('brand_name', '')}</b>\n\n"
+        f"Колекція: <b>{data.get('brand_name', '')}</b>\n"
+        f"{article_line}"
         "Введіть кількість (кв. м):",
     )
 

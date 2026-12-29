@@ -20,6 +20,7 @@ from database.models import (
     User,
     UserRole,
 )
+from database.repositories.collection import CollectionRepository
 from database.repositories.sale import SaleRepository
 from database.repositories.user import UserRepository
 from web.analytics_periods import (
@@ -54,6 +55,14 @@ class AggRow:
     label: str
     value: Decimal
     extra: str = ""
+
+
+@dataclass
+class ArticleSalesRow:
+    stand: str
+    collection: str
+    article: str
+    quantity: Decimal
 
 
 @dataclass
@@ -202,11 +211,11 @@ class AnalyticsService:
         filter_key = ()
         if filters is not None:
             filter_key = (
-                filters.manager_id,
-                filters.region_id,
-                filters.city,
-                filters.stand_id,
-                filters.brand_id,
+                filters.manager_ids,
+                filters.region_ids,
+                filters.cities,
+                filters.stand_ids,
+                filters.brand_ids,
             )
         return (date_range.start, date_range.end, filter_key)
 
@@ -227,10 +236,10 @@ class AnalyticsService:
     def _needs_sale_post_filter(filters: SalesFilters) -> bool:
         return any(
             [
-                filters.region_id is not None,
-                filters.city,
-                filters.stand_id is not None,
-                filters.brand_id is not None,
+                filters.region_ids,
+                filters.cities,
+                filters.stand_ids,
+                filters.brand_ids,
             ]
         )
 
@@ -240,28 +249,32 @@ class AnalyticsService:
         filters: SalesFilters,
         stand_names: dict[int, str],
     ) -> bool:
-        if filters.brand_id is not None and sale.brand_id != filters.brand_id:
+        if filters.brand_ids and sale.brand_id not in filters.brand_ids:
             return False
         client = sale.client
         if client is None:
             return False
         client_filter = ClientFilters(
-            manager_id=filters.manager_id,
-            region_id=filters.region_id,
-            city=filters.city,
-            stand_id=None,
+            manager_ids=filters.manager_ids,
+            region_ids=filters.region_ids,
+            cities=filters.cities,
         )
         if not client_matches_filters(client, client_filter):
             return False
-        if filters.stand_id is not None:
-            stand_ids = {
+        if filters.stand_ids:
+            client_stand_ids = {
                 link.stand_id for link in client.stand_links if link.stand_id is not None
             }
-            if filters.stand_id not in stand_ids:
-                return False
-            stand_name = stand_names.get(filters.stand_id, "")
             brand_name = sale.brand.name if sale.brand else ""
-            if stand_name and not self._stand_key_matches_matrix_col(stand_name, brand_name):
+            matched = False
+            for stand_id in filters.stand_ids:
+                if stand_id not in client_stand_ids:
+                    continue
+                stand_name = stand_names.get(stand_id, "")
+                if stand_name and self._stand_key_matches_matrix_col(stand_name, brand_name):
+                    matched = True
+                    break
+            if not matched:
                 return False
         return True
 
@@ -274,16 +287,16 @@ class AnalyticsService:
         if cache_key in self._sales_cache:
             return self._sales_cache[cache_key]
 
-        manager_id = filters.manager_id if filters else None
+        manager_ids = filters.manager_ids if filters else ()
         sales = await self._sales.list_between(
             date_range.start,
             date_range.end,
-            manager_id=manager_id,
+            manager_ids=manager_ids or None,
         )
         if filters is not None and self._needs_sale_post_filter(filters):
             stand_names = (
                 await self._cached_stand_names()
-                if filters.stand_id is not None
+                if filters.stand_ids
                 else {}
             )
             sales = [s for s in sales if self._sale_matches(s, filters, stand_names)]
@@ -305,7 +318,7 @@ class AnalyticsService:
             return await self._sales.sum_quantity_between(
                 date_range.start,
                 date_range.end,
-                manager_id=filters.manager_id if filters else None,
+                manager_ids=filters.manager_ids if filters else None,
             )
         sales = await self._sales_in_range(date_range, filters)
         return sum((s.quantity for s in sales if s.quantity), Decimal(0))
@@ -672,8 +685,8 @@ class AnalyticsService:
         return sorted(rows, key=lambda r: (r.current, r.label.lower()), reverse=True)
 
     def _trend_manager_ids(self, managers: list, filters: SalesFilters | None) -> set[int]:
-        if filters is not None and filters.manager_id is not None:
-            managers = [manager for manager in managers if manager.id == filters.manager_id]
+        if filters is not None and filters.manager_ids:
+            managers = [manager for manager in managers if manager.id in filters.manager_ids]
         return {manager.id for manager in managers}
 
     async def _quantity_by_calendar_month(
@@ -748,8 +761,8 @@ class AnalyticsService:
         filters: SalesFilters | None = None,
     ) -> list[CompareRow]:
         managers = await self.list_managers()
-        if filters and filters.manager_id is not None:
-            managers = [m for m in managers if m.id == filters.manager_id]
+        if filters and filters.manager_ids:
+            managers = [m for m in managers if m.id in filters.manager_ids]
 
         if filters is None or not self._needs_sale_post_filter(filters):
             report_totals = await self._sales.sum_quantity_by_manager_between(
@@ -785,11 +798,11 @@ class AnalyticsService:
         total_base = Decimal(0)
         for manager in managers:
             mgr_filter = SalesFilters(
-                manager_id=manager.id,
-                region_id=filters.region_id if filters else None,
-                city=filters.city if filters else None,
-                stand_id=filters.stand_id if filters else None,
-                brand_id=filters.brand_id if filters else None,
+                manager_ids=(manager.id,),
+                region_ids=filters.region_ids if filters else (),
+                cities=filters.cities if filters else (),
+                stand_ids=filters.stand_ids if filters else (),
+                brand_ids=filters.brand_ids if filters else (),
             )
             report_total = await self.sales_total(report_range, mgr_filter)
             base_total = await self.sales_total(base_range, mgr_filter)
@@ -860,8 +873,8 @@ class AnalyticsService:
         self,
         filters: SalesFilters | None,
     ) -> dict[int, date]:
-        manager_id = filters.manager_id if filters else None
-        return await self._sales.first_sale_dates(manager_id=manager_id)
+        manager_ids = filters.manager_ids if filters else ()
+        return await self._sales.first_sale_dates(manager_ids=manager_ids or None)
 
     @staticmethod
     def _client_has_equipment(client: Client) -> bool:
@@ -1133,13 +1146,20 @@ class AnalyticsService:
         return max(1, int(qty))
 
     @classmethod
-    def _count_stand_placements(cls, client: Client, *, stand_id: int | None = None) -> int:
+    def _count_stand_placements(
+        cls,
+        client: Client,
+        *,
+        stand_id: int | None = None,
+        stand_ids: tuple[int, ...] | list[int] = (),
+    ) -> int:
+        selected = set(stand_ids) if stand_ids else ({stand_id} if stand_id is not None else set())
         total = 0
         for link in client.stand_links:
             stand = link.stand
             if stand is None or not stand.is_active:
                 continue
-            if stand_id is not None and link.stand_id != stand_id:
+            if selected and link.stand_id not in selected:
                 continue
             total += cls._link_quantity(link)
         return total
@@ -1150,12 +1170,14 @@ class AnalyticsService:
         client: Client,
         *,
         stand_id: int | None = None,
+        stand_ids: tuple[int, ...] | list[int] = (),
     ):
+        selected = set(stand_ids) if stand_ids else ({stand_id} if stand_id is not None else set())
         for link in client.stand_links:
             stand = link.stand
             if stand is None or not stand.is_active:
                 continue
-            if stand_id is not None and link.stand_id != stand_id:
+            if selected and link.stand_id not in selected:
                 continue
             yield stand.name, cls._link_quantity(link)
 
@@ -1197,11 +1219,11 @@ class AnalyticsService:
         self, filters: ClientFilters | None = None
     ) -> list[StandReportRow]:
         clients = await self._clients_for_stands(filters)
-        stand_id = filters.stand_id if filters else None
+        stand_ids = filters.stand_ids if filters else ()
         counts: dict[str, int] = defaultdict(int)
         for c in clients:
             name = c.manager.name if c.manager else "—"
-            counts[name] += self._count_stand_placements(c, stand_id=stand_id)
+            counts[name] += self._count_stand_placements(c, stand_ids=stand_ids)
         return [
             StandReportRow(manager=k, count=v)
             for k, v in sorted(counts.items(), key=lambda x: x[1], reverse=True)
@@ -1211,11 +1233,11 @@ class AnalyticsService:
         self, filters: ClientFilters | None = None
     ) -> list[StandReportRow]:
         clients = await self._clients_for_stands(filters)
-        stand_id = filters.stand_id if filters else None
+        stand_ids = filters.stand_ids if filters else ()
         counts: dict[tuple[str, str], int] = defaultdict(int)
         for c in clients:
             manager = c.manager.name if c.manager else "—"
-            for stand_name, qty in self._iter_stand_placements(c, stand_id=stand_id):
+            for stand_name, qty in self._iter_stand_placements(c, stand_ids=stand_ids):
                 counts[(manager, stand_name)] += qty
         rows = [
             StandReportRow(manager=m, stand=s, count=n)
@@ -1232,10 +1254,10 @@ class AnalyticsService:
 
     async def stands_totals_by_city(self, filters: ClientFilters | None = None) -> list[AggRow]:
         clients = await self._clients_for_stands(filters)
-        stand_id = filters.stand_id if filters else None
+        stand_ids = filters.stand_ids if filters else ()
         counts: dict[str, int] = defaultdict(int)
         for c in clients:
-            counts[client_city(c)] += self._count_stand_placements(c, stand_id=stand_id)
+            counts[client_city(c)] += self._count_stand_placements(c, stand_ids=stand_ids)
         return [
             AggRow(label=k, value=Decimal(v))
             for k, v in sorted(counts.items(), key=lambda x: x[1], reverse=True)
@@ -1245,11 +1267,11 @@ class AnalyticsService:
         self, filters: ClientFilters | None = None
     ) -> list[StandReportRow]:
         clients = await self._clients_for_stands(filters)
-        stand_id = filters.stand_id if filters else None
+        stand_ids = filters.stand_ids if filters else ()
         counts: dict[tuple[str, str], int] = defaultdict(int)
         for c in clients:
             city = client_city(c)
-            for stand_name, qty in self._iter_stand_placements(c, stand_id=stand_id):
+            for stand_name, qty in self._iter_stand_placements(c, stand_ids=stand_ids):
                 counts[(city, stand_name)] += qty
         rows = [
             StandReportRow(city=city, stand=stand, count=n)
@@ -1266,10 +1288,10 @@ class AnalyticsService:
 
     async def stands_totals_by_oblast(self, filters: ClientFilters | None = None) -> list[AggRow]:
         clients = await self._clients_for_stands(filters)
-        stand_id = filters.stand_id if filters else None
+        stand_ids = filters.stand_ids if filters else ()
         counts: dict[str, int] = defaultdict(int)
         for c in clients:
-            counts[client_oblast(c)] += self._count_stand_placements(c, stand_id=stand_id)
+            counts[client_oblast(c)] += self._count_stand_placements(c, stand_ids=stand_ids)
         return [
             AggRow(label=k, value=Decimal(v))
             for k, v in sorted(counts.items(), key=lambda x: x[1], reverse=True)
@@ -1279,11 +1301,11 @@ class AnalyticsService:
         self, filters: ClientFilters | None = None
     ) -> list[StandReportRow]:
         clients = await self._clients_for_stands(filters)
-        stand_id = filters.stand_id if filters else None
+        stand_ids = filters.stand_ids if filters else ()
         counts: dict[tuple[str, str], int] = defaultdict(int)
         for c in clients:
             oblast = client_oblast(c)
-            for stand_name, qty in self._iter_stand_placements(c, stand_id=stand_id):
+            for stand_name, qty in self._iter_stand_placements(c, stand_ids=stand_ids):
                 counts[(oblast, stand_name)] += qty
         rows = [
             StandReportRow(oblast=oblast, stand=stand, count=n)
@@ -1302,11 +1324,11 @@ class AnalyticsService:
         self,
         client: Client,
         *,
-        stand_id: int | None,
+        stand_ids: tuple[int, ...] = (),
         stand_name: str | None,
     ) -> list[tuple[str, int]]:
         lines: list[tuple[str, int]] = []
-        for name, qty in self._iter_stand_placements(client, stand_id=stand_id):
+        for name, qty in self._iter_stand_placements(client, stand_ids=stand_ids):
             if stand_name is not None and name != stand_name:
                 continue
             lines.append((name, qty))
@@ -1321,7 +1343,7 @@ class AnalyticsService:
         stand: str | None,
         city: str | None,
         oblast: str | None,
-        stand_id: int | None,
+        stand_ids: tuple[int, ...] = (),
     ) -> bool:
         mgr = client.manager.name if client.manager else "—"
         if bucket == "manager_total":
@@ -1329,19 +1351,19 @@ class AnalyticsService:
         if bucket == "manager_stand":
             if manager is None or stand is None or mgr != manager:
                 return False
-            return bool(self._stand_lines_for_client(client, stand_id=stand_id, stand_name=stand))
+            return bool(self._stand_lines_for_client(client, stand_ids=stand_ids, stand_name=stand))
         if bucket == "city_total":
             return city is not None and client_city(client) == city
         if bucket == "city_stand":
             if city is None or stand is None or client_city(client) != city:
                 return False
-            return bool(self._stand_lines_for_client(client, stand_id=stand_id, stand_name=stand))
+            return bool(self._stand_lines_for_client(client, stand_ids=stand_ids, stand_name=stand))
         if bucket == "oblast_total":
             return oblast is not None and client_oblast(client) == oblast
         if bucket == "oblast_stand":
             if oblast is None or stand is None or client_oblast(client) != oblast:
                 return False
-            return bool(self._stand_lines_for_client(client, stand_id=stand_id, stand_name=stand))
+            return bool(self._stand_lines_for_client(client, stand_ids=stand_ids, stand_name=stand))
         return False
 
     async def stands_clients_detail(
@@ -1355,7 +1377,7 @@ class AnalyticsService:
         oblast: str | None = None,
     ) -> list[StandClientDetailRow]:
         clients = await self._clients_for_stands(filters)
-        stand_id = filters.stand_id if filters else None
+        stand_ids = filters.stand_ids if filters else ()
         rows: list[StandClientDetailRow] = []
         for client in clients:
             if not self._client_matches_stand_bucket(
@@ -1365,13 +1387,13 @@ class AnalyticsService:
                 stand=stand,
                 city=city,
                 oblast=oblast,
-                stand_id=stand_id,
+                stand_ids=stand_ids,
             ):
                 continue
             stand_name_filter = stand if bucket.endswith("_stand") else None
             stand_lines = self._stand_lines_for_client(
                 client,
-                stand_id=stand_id,
+                stand_ids=stand_ids,
                 stand_name=stand_name_filter,
             )
             if not stand_lines:
@@ -1488,7 +1510,7 @@ class AnalyticsService:
         period3 = rolling_months_range(3)
         period6 = rolling_months_range(6)
         inactive_sales_filter = (
-            SalesFilters(manager_id=filters.manager_id) if filters else None
+            SalesFilters(manager_ids=filters.manager_ids) if filters else None
         )
         sales6 = await self._sales_in_range(period6, inactive_sales_filter)
         active6 = self._active_sale_cols_by_client(sales6)
@@ -1509,7 +1531,7 @@ class AnalyticsService:
                     stand = link.stand
                     if stand is None or not stand.is_active:
                         continue
-                    if filters and filters.stand_id is not None and link.stand_id != filters.stand_id:
+                    if filters and filters.stand_ids and link.stand_id not in filters.stand_ids:
                         continue
                     if self._placement_has_sales_indexed(
                         client.id, stand.name, active_index
@@ -1612,3 +1634,72 @@ class AnalyticsService:
                 extra=f"{worked}/{placements} ({pct:.0f}%)",
             )
         ]
+
+    async def sales_by_article(
+        self,
+        date_range: DateRange,
+        *,
+        manager_id: int | None = None,
+        manager_ids: tuple[int, ...] | list[int] | None = None,
+        stand_ids: list[int] | None = None,
+        client_id: int | None = None,
+        client_ids: tuple[int, ...] | list[int] | None = None,
+    ) -> list[ArticleSalesRow]:
+        sales = await self._sales.list_between(
+            date_range.start,
+            date_range.end,
+            manager_id=manager_id,
+            manager_ids=manager_ids,
+        )
+        collections = await CollectionRepository(self._session).list_all()
+        by_brand = {row.brand_id: row for row in collections}
+        selected_stands = set(stand_ids or [])
+        totals: dict[tuple[str, str, str], Decimal] = defaultdict(Decimal)
+
+        for sale in sales:
+            selected_clients = set(client_ids or ())
+            if client_id is not None:
+                selected_clients.add(client_id)
+            if selected_clients and sale.client_id not in selected_clients:
+                continue
+            collection = None
+            article_code = "Без артикула"
+            stand_name = "—"
+            stand_id = None
+            if sale.article is not None and sale.article.collection is not None:
+                collection = sale.article.collection
+                article_code = sale.article.code
+            else:
+                collection = by_brand.get(sale.brand_id)
+            if collection is not None:
+                stand_id = collection.stand_id
+                if collection.stand is not None:
+                    stand_name = collection.stand.name
+                collection_name = collection.name
+            else:
+                collection_name = (
+                    self._brand_label(sale.brand.name) if sale.brand else "—"
+                )
+            if selected_stands and (stand_id is None or stand_id not in selected_stands):
+                continue
+            key = (stand_name, collection_name, article_code)
+            totals[key] += sale.quantity
+
+        rows = [
+            ArticleSalesRow(
+                stand=stand,
+                collection=collection,
+                article=article,
+                quantity=qty,
+            )
+            for (stand, collection, article), qty in totals.items()
+        ]
+        rows.sort(
+            key=lambda row: (
+                row.stand.casefold(),
+                row.collection.casefold(),
+                row.article == "Без артикула",
+                row.article.casefold(),
+            )
+        )
+        return rows

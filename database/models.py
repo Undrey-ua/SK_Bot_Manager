@@ -196,6 +196,7 @@ class Stand(Base):
     sort_order: Mapped[int] = mapped_column(default=0)
 
     client_links: Mapped[list["ClientStand"]] = relationship(back_populates="stand")
+    collections: Mapped[list["Collection"]] = relationship(back_populates="stand")
 
 
 class Client(Base):
@@ -247,6 +248,54 @@ class Brand(Base):
 
     sales: Mapped[list["Sale"]] = relationship(back_populates="brand")
     swatch_links: Mapped[list["ClientSwatch"]] = relationship(back_populates="brand")
+    collection: Mapped[Optional["Collection"]] = relationship(
+        back_populates="brand",
+        uselist=False,
+    )
+
+
+class Collection(Base):
+    """Колекція зразків на стенді. У продажах замінює колишню торгову марку."""
+
+    __tablename__ = "collections"
+    __table_args__ = (UniqueConstraint("brand_id", name="uq_collection_brand"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    stand_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("stands.id"),
+        nullable=True,
+        index=True,
+    )
+    brand_id: Mapped[int] = mapped_column(ForeignKey("brands.id"), index=True)
+    name: Mapped[str] = mapped_column(String(150))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    sort_order: Mapped[int] = mapped_column(default=0)
+
+    stand: Mapped[Optional["Stand"]] = relationship(back_populates="collections")
+    brand: Mapped["Brand"] = relationship(back_populates="collection")
+    articles: Mapped[list["Article"]] = relationship(
+        back_populates="collection",
+        order_by="Article.sort_order, Article.code",
+    )
+
+
+class Article(Base):
+    """Артикул усередині колекції."""
+
+    __tablename__ = "articles"
+    __table_args__ = (
+        UniqueConstraint("collection_id", "code", name="uq_article_collection_code"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    collection_id: Mapped[int] = mapped_column(ForeignKey("collections.id"), index=True)
+    code: Mapped[str] = mapped_column(String(120))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    sort_order: Mapped[int] = mapped_column(default=0)
+
+    collection: Mapped["Collection"] = relationship(back_populates="articles")
+    sales: Mapped[list["Sale"]] = relationship(back_populates="article")
+    reserves: Mapped[list["Reserve"]] = relationship(back_populates="article")
 
 
 class Sale(Base):
@@ -256,6 +305,11 @@ class Sale(Base):
     manager_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
     brand_id: Mapped[int] = mapped_column(ForeignKey("brands.id"), index=True)
+    article_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("articles.id"),
+        nullable=True,
+        index=True,
+    )
     quantity: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     comment: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     sold_at: Mapped[date] = mapped_column(Date, index=True)
@@ -268,6 +322,7 @@ class Sale(Base):
     manager: Mapped["User"] = relationship(back_populates="sales")
     client: Mapped["Client"] = relationship(back_populates="sales")
     brand: Mapped["Brand"] = relationship(back_populates="sales")
+    article: Mapped[Optional["Article"]] = relationship(back_populates="sales")
 
 
 class Reserve(Base):
@@ -284,6 +339,11 @@ class Reserve(Base):
     client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
 
     material: Mapped[str] = mapped_column(Text)
+    article_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("articles.id"),
+        nullable=True,
+        index=True,
+    )
     quantity: Mapped[Decimal] = mapped_column(Numeric(12, 2))
 
     created_at: Mapped[datetime] = mapped_column(
@@ -304,6 +364,7 @@ class Reserve(Base):
     created_by: Mapped[Optional["User"]] = relationship(foreign_keys=[created_by_id])
     region: Mapped["ManagerRegion"] = relationship()
     client: Mapped["Client"] = relationship()
+    article: Mapped[Optional["Article"]] = relationship(back_populates="reserves")
 
 
 class ManagerSalesPlan(Base):

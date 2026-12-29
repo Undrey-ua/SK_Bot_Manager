@@ -9,7 +9,7 @@
   <link rel="apple-touch-icon" href="/static/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=20261230e">
   {% block head_extra %}{% endblock %}
 </head>
 <body>
@@ -49,6 +49,7 @@
           </a>
           <div class="nav-sub">
             <a href="/analytics?section=sales" class="nav-sub-link {% if analytics_section == 'sales' %}active{% endif %}">Продажі</a>
+            <a href="/analytics?section=articles" class="nav-sub-link {% if analytics_section == 'articles' %}active{% endif %}">Артикули</a>
             {% if not is_sales_manager %}
             <a href="/analytics?section=stands" class="nav-sub-link {% if analytics_section == 'stands' %}active{% endif %}">Стенди</a>
             <a href="/analytics?section=compare" class="nav-sub-link {% if analytics_section == 'compare' %}active{% endif %}">Порівняльна</a>

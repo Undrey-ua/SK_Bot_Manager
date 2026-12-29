@@ -6,8 +6,8 @@
       <button type="button" class="modal__close" data-close-modal aria-label="Закрити">×</button>
     </header>
     <p class="modal__hint muted">
-      {% if can_pick_reserve_manager %}Менеджер → область → клієнт (ТТ) → бренд → кількість → коментар (необовʼязково)
-      {% else %}Область → клієнт (ТТ) → бренд → кількість → коментар (необовʼязково){% endif %}
+      {% if can_pick_reserve_manager %}Менеджер → область → клієнт (ТТ) → колекція → артикул → кількість → коментар (необовʼязково)
+      {% else %}Область → клієнт (ТТ) → колекція → артикул → кількість → коментар (необовʼязково){% endif %}
     </p>
     <form method="post" action="/sales/new" id="sale-form" class="stand-move-form">
       <input type="hidden" name="sold_at" id="sale-sold-at" value="{{ sale_default_sold_at }}">
@@ -32,9 +32,14 @@
           <option value="">Спочатку оберіть область</option>
         </select>
       </label>
-      <label>Торгова марка
+      <label>Колекція
         <select name="brand_id" id="sale-brand" required disabled>
           <option value="">Спочатку оберіть клієнта</option>
+        </select>
+      </label>
+      <label>Артикул
+        <select name="article_id" id="sale-article" required disabled>
+          <option value="">Спочатку оберіть колекцію</option>
         </select>
       </label>
       <label>Кількість, кв. м

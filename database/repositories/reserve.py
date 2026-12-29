@@ -7,7 +7,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from database.models import Client, Reserve
+from database.models import Article, Client, Collection, Reserve
 from database.repositories.base import BaseRepository
 
 _QTY_QUANT = Decimal("0.01")
@@ -24,6 +24,9 @@ class ReserveRepository(BaseRepository):
             selectinload(Reserve.created_by),
             selectinload(Reserve.client).selectinload(Client.region),
             selectinload(Reserve.region),
+            selectinload(Reserve.article)
+            .selectinload(Article.collection)
+            .selectinload(Collection.stand),
         )
 
     async def create(
@@ -36,6 +39,7 @@ class ReserveRepository(BaseRepository):
         quantity: Decimal,
         created_by_id: int | None = None,
         ttl_days: int = 7,
+        article_id: int | None = None,
     ) -> Reserve:
         cleaned = (material or "").replace("\x00", "").strip()
         qty = quantity.quantize(_QTY_QUANT, rounding=ROUND_HALF_UP)
@@ -50,6 +54,7 @@ class ReserveRepository(BaseRepository):
             region_id=region_id,
             client_id=client_id,
             material=cleaned,
+            article_id=article_id,
             quantity=qty,
             expires_at=now + timedelta(days=ttl_days),
         )

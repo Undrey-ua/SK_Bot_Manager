@@ -52,8 +52,8 @@ def _key(**overrides) -> str:
 def test_cache_key_separates_plans_filters_and_managers():
     plain = _key(include_plans=False)
     with_plans = _key(include_plans=True)
-    other_manager = _key(sales_filters=SalesFilters(manager_id=7))
-    other_city = _key(sales_filters=SalesFilters(city="Львів"))
+    other_manager = _key(sales_filters=SalesFilters(manager_ids=(7, 8)))
+    other_city = _key(sales_filters=SalesFilters(cities=("Львів", "Київ")))
     assert plain != with_plans
     assert plain != other_manager
     assert plain != other_city
@@ -61,8 +61,8 @@ def test_cache_key_separates_plans_filters_and_managers():
 
 
 def test_cache_key_city_cannot_collide_with_stand():
-    city_with_colon = _key(sales_filters=SalesFilters(city="foo:1", stand_id=None))
-    split_fields = _key(sales_filters=SalesFilters(city="foo", stand_id=1))
+    city_with_colon = _key(sales_filters=SalesFilters(cities=("foo:1",)))
+    split_fields = _key(sales_filters=SalesFilters(cities=("foo",), stand_ids=(1,)))
     assert city_with_colon != split_fields
 
 

@@ -19,6 +19,7 @@ class ReserveService:
         material: str,
         quantity: Decimal,
         created_by_id: int | None = None,
+        article_id: int | None = None,
     ) -> Reserve:
         return await self._repo.create(
             manager_id=manager_id,
@@ -27,6 +28,7 @@ class ReserveService:
             material=material,
             quantity=quantity,
             created_by_id=created_by_id,
+            article_id=article_id,
         )
 
     async def list_active(self) -> list[Reserve]:

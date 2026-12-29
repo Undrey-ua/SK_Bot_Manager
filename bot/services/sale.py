@@ -21,6 +21,7 @@ class SaleService:
         sold_at: date | None = None,
         comment: str | None = None,
         from_swatch: bool = False,
+        article_id: int | None = None,
     ) -> Sale:
         return await self._repo.create(
             manager_id=manager_id,
@@ -30,4 +31,5 @@ class SaleService:
             sold_at=sold_at or date.today(),
             comment=comment,
             from_swatch=from_swatch,
+            article_id=article_id,
         )

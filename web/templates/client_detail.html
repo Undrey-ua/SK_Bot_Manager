@@ -171,7 +171,8 @@
       <thead>
         <tr>
           <th>Дата</th>
-          <th>Торгова марка</th>
+          <th>Колекція</th>
+          <th>Артикул</th>
           <th>Кількість, кв. м</th>
           <th>Коментар</th>
         </tr>
@@ -180,13 +181,13 @@
         {% for sale in sales_rows %}
         <tr>
           <td>{{ format_date(sale.sold_at) }}</td>
-          <td>{{ brand_label(sale.brand.name) if sale.brand else '—' }}</td>
-          <td>{{ format_qty(sale.quantity, decimals=2) }}</td>
+          <td>{{ sale.article.collection.name if sale.article and sale.article.collection else (brand_label(sale.brand.name) if sale.brand else '—') }}</td>
+          <td>{{ sale.article.code if sale.article else '—' }}</td>
           <td>{{ sale.comment or '—' }}</td>
         </tr>
         {% else %}
         <tr class="empty-row">
-          <td colspan="4">Немає продажів за обраний період{% if sales_has_filters %} і фільтрами{% endif %}</td>
+          <td colspan="5">Немає продажів за обраний період{% if sales_has_filters %} і фільтрами{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>

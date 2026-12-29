@@ -896,10 +896,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.on_event("startup")
     async def load_visit_task_labels() -> None:
         from database.brand_sync import sync_brand_split
+        from database.catalog_sync import ensure_catalog
 
         async with container.session_factory() as session:
             await refresh_visit_task_labels(session)
             await sync_brand_split(session)
+            await ensure_catalog(container.engine, session)
             await session.commit()
 
     return app

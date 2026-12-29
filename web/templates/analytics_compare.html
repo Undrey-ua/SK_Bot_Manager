@@ -1,6 +1,14 @@
 {% extends "base.html" %}
+{% from "partials/multi_select.html" import multi_select %}
 {% block title %}Порівняльна аналітика — SK Bot Manager{% endblock %}
 {% block content %}
+{% set ns = namespace(manager_options=[], city_options=[]) %}
+{% for m in managers %}
+  {% set ns.manager_options = ns.manager_options + [(m.id, m.name)] %}
+{% endfor %}
+{% for city_name in filter_cities %}
+  {% set ns.city_options = ns.city_options + [(city_name, city_name)] %}
+{% endfor %}
 <header class="page-header">
   <h1 class="page-title">Порівняння періодів</h1>
   <p class="page-subtitle">Порівняльна аналітика продажів</p>
@@ -123,52 +131,27 @@
     </div>
     <div class="filters-section__fields">
   {% if can_filter_managers %}
-  <label class="filters__field--manager">
-    Менеджер
-    <select name="manager_id">
-      <option value="">Усі</option>
-      {% for m in managers %}
-      <option value="{{ m.id }}" {% if selected_manager_id == m.id %}selected{% endif %}>{{ m.name }}</option>
-      {% endfor %}
-    </select>
-  </label>
+  <div class="filters__field filters__field--manager">
+    <span>Менеджер</span>
+    {{ multi_select('manager_id', 'Усі', ns.manager_options, selected_manager_ids) }}
+  </div>
   {% endif %}
-  <label class="filters__field--region">
-    Область
-    <select name="region_id">
-      <option value="">Усі області</option>
-      {% for region_id, region_name in filter_regions %}
-      <option value="{{ region_id }}" {% if selected_region_id == region_id %}selected{% endif %}>{{ region_name }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  <label class="filters__field--city">
-    Місто
-    <select name="city">
-      <option value="">Усі міста</option>
-      {% for city_name in filter_cities %}
-      <option value="{{ city_name }}" {% if selected_city == city_name %}selected{% endif %}>{{ city_name }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  <label class="filters__field--stand">
-    Стенд
-    <select name="stand_id">
-      <option value="">Усі стенди</option>
-      {% for sid, sname in filter_stands %}
-      <option value="{{ sid }}" {% if selected_stand_id == sid %}selected{% endif %}>{{ sname }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  <label class="filters__field--brand">
-    Торгова марка
-    <select name="brand_id">
-      <option value="">Усі марки</option>
-      {% for bid, bname in filter_brands %}
-      <option value="{{ bid }}" {% if selected_brand_id == bid %}selected{% endif %}>{{ bname }}</option>
-      {% endfor %}
-    </select>
-  </label>
+  <div class="filters__field filters__field--region">
+    <span>Область</span>
+    {{ multi_select('region_id', 'Усі області', filter_regions, selected_region_ids) }}
+  </div>
+  <div class="filters__field filters__field--city">
+    <span>Місто</span>
+    {{ multi_select('city', 'Усі міста', ns.city_options, selected_cities) }}
+  </div>
+  <div class="filters__field filters__field--stand">
+    <span>Стенд</span>
+    {{ multi_select('stand_id', 'Усі стенди', filter_stands, selected_stand_ids) }}
+  </div>
+  <div class="filters__field filters__field--brand">
+    <span>Торгова марка</span>
+    {{ multi_select('brand_id', 'Усі марки', filter_brands, selected_brand_ids) }}
+  </div>
     </div>
 
   <div class="filters-section__actions compare-filters__actions">
@@ -637,6 +620,7 @@
 </div>
 {% endblock %}
 {% block scripts %}
+<script src="/static/multi_select.js?v=20261230e" defer></script>
 <script src="/static/analytics_filters.js" defer></script>
 <script src="/static/compare_category_drilldown.js" defer></script>
 {% endblock %}

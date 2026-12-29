@@ -26,3 +26,30 @@ def query_str(
     if raw is None or str(raw).strip() == "":
         return default
     return str(raw).strip()
+
+
+def query_ints(request: Request, name: str) -> tuple[int, ...]:
+    values: list[int] = []
+    seen: set[int] = set()
+    for raw in request.query_params.getlist(name):
+        text = str(raw).strip()
+        if not text or not text.isdigit():
+            continue
+        value = int(text)
+        if value in seen:
+            continue
+        seen.add(value)
+        values.append(value)
+    return tuple(values)
+
+
+def query_strs(request: Request, name: str) -> tuple[str, ...]:
+    values: list[str] = []
+    seen: set[str] = set()
+    for raw in request.query_params.getlist(name):
+        text = str(raw).strip()
+        if not text or text in seen:
+            continue
+        seen.add(text)
+        values.append(text)
+    return tuple(values)

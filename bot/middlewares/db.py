@@ -27,6 +27,7 @@ class DbSessionMiddleware(BaseMiddleware):
             data["stand_service"] = self._container.stand_service(session)
             data["visit_service"] = self._container.visit_service(session)
             data["brand_service"] = self._container.brand_service(session)
+            data["catalog_service"] = self._container.catalog_service(session)
             data["sale_service"] = self._container.sale_service(session)
             data["reserve_service"] = self._container.reserve_service(session)
             data["task_service"] = self._container.task_service(session)

@@ -59,3 +59,10 @@ async def load_web_user(request: Request, session: AsyncSession) -> WebUser:
 
 def scoped_manager_filter(user: WebUser, requested: int | None) -> int | None:
     return scope_manager_id(user, requested)
+
+
+def scoped_manager_ids(user: WebUser, requested: tuple[int, ...]) -> tuple[int, ...]:
+    if can_filter_managers(user):
+        return requested
+    scoped = scope_manager_id(user, requested[0] if requested else None)
+    return (scoped,) if scoped is not None else ()

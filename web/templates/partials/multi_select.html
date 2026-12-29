@@ -1,0 +1,19 @@
+{% macro multi_select(name, all_label, options, selected) %}
+<div class="multi-select" data-multi-select data-all-label="{{ all_label }}">
+  <button type="button" class="multi-select__toggle" aria-haspopup="listbox" aria-expanded="false">
+    <span class="multi-select__value">{{ all_label }}</span>
+  </button>
+  <div class="multi-select__menu" hidden>
+    <label class="multi-select__option multi-select__option--all">
+      <input type="checkbox" data-multi-all {% if not selected %}checked{% endif %}>
+      <span>{{ all_label }}</span>
+    </label>
+    {% for value, text in options %}
+    <label class="multi-select__option">
+      <input type="checkbox" name="{{ name }}" value="{{ value }}" {% if value in selected %}checked{% endif %}>
+      <span>{{ text }}</span>
+    </label>
+    {% endfor %}
+  </div>
+</div>
+{% endmacro %}

@@ -1,41 +1,173 @@
 {% extends "base.html" %}
-{% block title %}Стенди — Налаштування{% endblock %}
+{% block title %}Каталог — Налаштування{% endblock %}
 {% block content %}
+{% macro qty_word(n, one, few, many) -%}
+{%- set n = n|int -%}
+{%- if n % 10 == 1 and n % 100 != 11 -%}{{ one }}
+{%- elif n % 10 >= 2 and n % 10 <= 4 and (n % 100 < 12 or n % 100 > 14) -%}{{ few }}
+{%- else -%}{{ many }}
+{%- endif -%}
+{%- endmacro %}
+{% macro catalog_collection(collection) %}
+{% set active_articles = collection.articles | selectattr('is_active') | list %}
+<details class="catalog-collection{% if not collection.is_active %} is-inactive{% endif %}" id="collection-{{ collection.id }}" data-catalog-collection data-search="{{ collection.search_text }}">
+  <summary>
+    <span class="catalog-collection__title">
+      <strong>{{ collection.name }}</strong>
+      {% if collection.brand and collection.brand.name != collection.name %}
+      <span class="muted">{{ collection.brand.name }}</span>
+      {% endif %}
+    </span>
+    <span class="catalog-collection__meta">
+      {% if collection.articles %}
+      <span>{{ active_articles|length }}{% if active_articles|length != collection.articles|length %} / {{ collection.articles|length }}{% endif %} {{ qty_word(collection.articles|length, 'артикул', 'артикули', 'артикулів') }}</span>
+      {% else %}
+      <span class="catalog-warn">немає артикулів</span>
+      {% endif %}
+      {% if not collection.is_active %}<span class="badge">Вимкнена</span>{% endif %}
+    </span>
+    {% if collection.articles %}
+    <span class="catalog-chips">
+      {% for article in collection.articles %}
+      <span class="catalog-chip{% if not article.is_active %} is-inactive{% endif %}" data-article-chip="{{ article.code | lower }}">{{ article.code }}</span>
+      {% endfor %}
+    </span>
+    {% endif %}
+  </summary>
+  <div class="catalog-collection__body">
+    <div class="catalog-collection__actions">
+      <form method="post" action="/admin/settings/collections/{{ collection.id }}/rename" class="catalog-inline-form">
+        <input type="text" name="name" value="{{ collection.name }}" required maxlength="150" aria-label="Назва колекції">
+        <button type="submit" class="btn btn-secondary btn-sm">Перейменувати</button>
+      </form>
+      <form method="post" action="/admin/settings/collections/{{ collection.id }}/toggle">
+        <button type="submit" class="btn btn-secondary btn-sm">{% if collection.is_active %}Вимкнути{% else %}Увімкнути{% endif %}</button>
+      </form>
+    </div>
+    {% if collection.articles %}
+    <div class="catalog-article-list">
+      {% for article in collection.articles %}
+      <div class="catalog-article{% if not article.is_active %} is-inactive{% endif %}" data-catalog-article data-search="{{ article.code | lower }}">
+        <form method="post" action="/admin/settings/articles/{{ article.id }}/rename" class="catalog-inline-form">
+          <input type="text" name="code" value="{{ article.code }}" required maxlength="120" aria-label="Артикул {{ article.code }}">
+          <button type="submit" class="btn btn-secondary btn-sm">Зберегти</button>
+        </form>
+        <span class="badge {% if article.is_active %}badge--ok{% else %}badge--off{% endif %}">{% if article.is_active %}Активний{% else %}Вимкнений{% endif %}</span>
+        <form method="post" action="/admin/settings/articles/{{ article.id }}/toggle">
+          <button type="submit" class="btn btn-secondary btn-sm">{% if article.is_active %}Вимкнути{% else %}Увімкнути{% endif %}</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted catalog-empty">У цій колекції ще немає артикулів. Під час продажу й резерву вибір артикула буде пропущено.</p>
+    {% endif %}
+    <form method="post" action="/admin/settings/collections/{{ collection.id }}/articles/new" class="catalog-add-form">
+      <input type="text" name="code" required maxlength="120" placeholder="Новий артикул, наприклад 280064001" aria-label="Новий артикул">
+      <button type="submit" class="btn btn-primary btn-sm">Додати артикул</button>
+    </form>
+  </div>
+</details>
+{% endmacro %}
+
 <div class="settings-layout">
   {% include "partials/settings_nav.html" %}
-  <div>
-    <h1 class="page-title">Налаштування</h1>
-    <p class="page-subtitle">Довідник стендів для карток торгових точок і аналітики</p>
-    <div class="card">
-      <form method="post" action="/admin/settings/stands/new" class="clients-filters" style="margin-bottom: 1rem;">
-        <label>Нова назва стенду
-          <input type="text" name="name" required maxlength="150">
-        </label>
-        <button type="submit" class="btn btn-primary btn-sm">Додати</button>
-      </form>
-      <div class="table-wrap">
-        <table class="table--darkhead">
-          <thead>
-            <tr><th>Назва</th><th>Статус</th><th></th></tr>
-          </thead>
-          <tbody>
-            {% for s in stands %}
-            <tr>
-              <td>{{ s.name }}</td>
-              <td>{% if s.is_active %}<span class="badge badge--ok">Активний</span>{% else %}<span class="badge">Вимкнено</span>{% endif %}</td>
-              <td>
-                <form method="post" action="/admin/settings/stands/{{ s.id }}/toggle" class="sales-ledger-delete">
-                  <button type="submit" class="btn btn-secondary btn-sm">{% if s.is_active %}Вимкнути{% else %}Увімкнути{% endif %}</button>
-                </form>
-              </td>
-            </tr>
-            {% else %}
-            <tr class="empty-row"><td colspan="3">Немає стендів</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
+  <div class="catalog-page">
+    <h1 class="page-title">Каталог</h1>
+    <p class="page-subtitle">Стенди, колекції зразків і артикули для продажів, резервів та аналітики</p>
+
+    <div class="catalog-summary">
+      <div><strong>{{ catalog_stats.stands }}</strong><span>стендів</span></div>
+      <div><strong>{{ catalog_stats.collections }}</strong><span>колекцій</span></div>
+      <div><strong>{{ catalog_stats.articles }}</strong><span>артикулів</span></div>
+      <div><strong>{{ catalog_stats.active_articles }}</strong><span>активних артикулів</span></div>
+      {% if catalog_stats.inactive %}
+      <div><strong>{{ catalog_stats.inactive }}</strong><span>вимкнених позицій</span></div>
+      {% endif %}
+    </div>
+
+    <div class="catalog-toolbar card">
+      <label class="catalog-search">
+        <span>Пошук</span>
+        <input type="search" id="catalog-search" placeholder="Стенд, колекція, артикул" autocomplete="off">
+      </label>
+      <div class="catalog-toolbar__actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="catalog-expand">Розгорнути всі</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="catalog-collapse">Згорнути всі</button>
       </div>
     </div>
+
+    <div class="catalog-jump">
+      {% for stand in catalog_stands %}
+      <a href="#stand-{{ stand.id }}" class="catalog-jump__link{% if not stand.is_active %} is-inactive{% endif %}">{{ stand.name }} <span>{{ stand.article_count }}</span></a>
+      {% endfor %}
+      {% if unassigned_collections %}
+      <a href="#stand-unassigned" class="catalog-jump__link">Без стенду <span>{{ unassigned_collections|length }}</span></a>
+      {% endif %}
+    </div>
+
+    <div class="card catalog-add-stand">
+      <form method="post" action="/admin/settings/stands/new" class="catalog-add-form">
+        <input type="text" name="name" required maxlength="150" placeholder="Назва нового стенду" aria-label="Новий стенд">
+        <button type="submit" class="btn btn-primary btn-sm">Додати стенд</button>
+      </form>
+    </div>
+
+    <p class="muted catalog-no-results" id="catalog-no-results" hidden>Нічого не знайдено за цим запитом.</p>
+
+    {% for stand in catalog_stands %}
+    <section class="card catalog-stand{% if not stand.is_active %} is-inactive{% endif %}" id="stand-{{ stand.id }}" data-catalog-stand data-search="{{ stand.search_text }}">
+      <div class="catalog-stand__head">
+        <div>
+          <h2>{{ stand.name }}</h2>
+          <p class="muted">
+            {% if stand.is_active %}Активний{% else %}Вимкнений{% endif %}
+            · {{ stand.collection_count }} {{ qty_word(stand.collection_count, 'колекція', 'колекції', 'колекцій') }}
+            · {{ stand.active_article_count }}{% if stand.active_article_count != stand.article_count %} / {{ stand.article_count }}{% endif %} {{ qty_word(stand.article_count, 'артикул', 'артикули', 'артикулів') }}
+          </p>
+        </div>
+        <div class="catalog-stand__actions">
+          <form method="post" action="/admin/settings/stands/{{ stand.id }}/rename" class="catalog-inline-form">
+            <input type="text" name="name" value="{{ stand.name }}" required maxlength="150" aria-label="Назва стенду">
+            <button type="submit" class="btn btn-secondary btn-sm">Зберегти назву</button>
+          </form>
+          <form method="post" action="/admin/settings/stands/{{ stand.id }}/toggle">
+            <button type="submit" class="btn btn-secondary btn-sm">{% if stand.is_active %}Вимкнути{% else %}Увімкнути{% endif %}</button>
+          </form>
+        </div>
+      </div>
+
+      {% for collection in stand.collections %}
+      {{ catalog_collection(collection) }}
+      {% else %}
+      <p class="muted catalog-empty">На цьому стенді ще немає колекцій.</p>
+      {% endfor %}
+
+      <form method="post" action="/admin/settings/stands/{{ stand.id }}/collections/new" class="catalog-add-form catalog-add-collection">
+        <input type="text" name="name" required maxlength="150" placeholder="Нова колекція на цьому стенді" aria-label="Нова колекція">
+        <button type="submit" class="btn btn-primary btn-sm">Додати колекцію</button>
+      </form>
+    </section>
+    {% else %}
+    <div class="card"><p class="muted catalog-empty">Немає стендів</p></div>
+    {% endfor %}
+
+    {% if unassigned_collections %}
+    <section class="card catalog-stand" id="stand-unassigned" data-catalog-stand data-search="без стенду {{ unassigned_collections | map(attribute='name') | join(' ') | lower }}">
+      <div class="catalog-stand__head">
+        <div>
+          <h2>Без стенду</h2>
+          <p class="muted">Колекції, доступні через свотчі · {{ unassigned_collections|length }}</p>
+        </div>
+      </div>
+      {% for collection in unassigned_collections %}
+      {{ catalog_collection(collection) }}
+      {% endfor %}
+    </section>
+    {% endif %}
   </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/catalog_settings.js?v=20261230d"></script>
 {% endblock %}

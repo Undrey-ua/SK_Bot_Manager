@@ -5,14 +5,19 @@
       <h2 id="reserve-sale-title">Продаж із резерву</h2>
       <button type="button" class="modal__close" data-close-modal aria-label="Закрити">×</button>
     </header>
-    <p class="modal__hint muted" id="reserve-sale-hint">Оберіть бренд і кількість (кв. м)</p>
+    <p class="modal__hint muted" id="reserve-sale-hint">Оберіть колекцію, артикул і кількість (кв. м)</p>
     <form method="post" action="/reserves/sale" id="reserve-sale-form" class="stand-move-form">
       <input type="hidden" name="reserve_id" id="reserve-sale-id" value="">
       <input type="hidden" name="return_manager_id" id="reserve-sale-return-manager" value="{{ selected_manager_id or '' }}">
       <p class="reserve-sale-meta muted" id="reserve-sale-meta"></p>
-      <label>Торгова марка
+      <label>Колекція
         <select name="brand_id" id="reserve-sale-brand" required disabled>
           <option value="">Завантаження…</option>
+        </select>
+      </label>
+      <label>Артикул
+        <select name="article_id" id="reserve-sale-article" required disabled>
+          <option value="">Спочатку оберіть колекцію</option>
         </select>
       </label>
       <label>Кількість, кв. м

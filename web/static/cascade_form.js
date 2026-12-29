@@ -26,6 +26,12 @@
     const regionSel = document.getElementById(config.regionId);
     const clientSel = document.getElementById(config.clientId);
     const brandSel = config.brandId ? document.getElementById(config.brandId) : null;
+    const articleSel = config.articleId
+      ? document.getElementById(config.articleId)
+      : null;
+    const materialInput = config.materialId
+      ? document.getElementById(config.materialId)
+      : null;
     const errEl = document.getElementById(config.errorId);
     const openBtn = document.querySelector(config.openSelector);
 
@@ -69,6 +75,16 @@
       brandSel.disabled = true;
     }
 
+    function resetArticles() {
+      if (!articleSel) return;
+      fillSelect(articleSel, [], "Спочатку оберіть колекцію", "id", "name");
+      articleSel.disabled = true;
+      articleSel.required = Boolean(config.articleRequired);
+      if (materialInput && config.materialFromArticle) {
+        materialInput.value = "";
+      }
+    }
+
     function openModal() {
       modal.hidden = false;
       document.body.classList.add("modal-open");
@@ -80,6 +96,7 @@
           resetRegions();
           resetClients();
           if (brandSel) resetBrands();
+          resetArticles();
         }
       } else {
         loadRegions();
@@ -93,6 +110,7 @@
       resetRegions();
       resetClients();
       if (brandSel) resetBrands();
+      resetArticles();
     }
 
     async function fetchJson(url) {
@@ -110,6 +128,7 @@
         resetRegions();
         resetClients();
         if (brandSel) resetBrands();
+        resetArticles();
         return;
       }
 
@@ -124,6 +143,7 @@
         regionSel.disabled = regions.length === 0;
         resetClients();
         if (brandSel) resetBrands();
+        resetArticles();
         if (regions.length === 0) {
           showError("Немає областей для обраного менеджера");
         } else {
@@ -139,6 +159,7 @@
       if (!clientSel) return;
       resetClients();
       if (brandSel) resetBrands();
+      resetArticles();
       if (!regionId) return;
       if (managerPick && (!managerSel || !managerSel.value)) return;
 
@@ -163,6 +184,7 @@
     async function loadBrands(clientId) {
       if (!brandSel) return;
       resetBrands();
+      resetArticles();
       if (!clientId) return;
 
       brandSel.disabled = true;
@@ -171,15 +193,48 @@
         const brands = await fetchJson(
           `/api/form/brands?client_id=${encodeURIComponent(clientId)}${managerQuery()}`
         );
-        fillSelect(brandSel, brands, "Оберіть марку", "id", "name");
+        fillSelect(brandSel, brands, "Оберіть колекцію", "id", "name");
         brandSel.disabled = brands.length === 0;
         if (brands.length === 0) {
-          showError("У клієнта немає стендів з відомими брендами");
+          showError("У клієнта немає стендів з відомими колекціями");
         } else {
           showError("");
         }
       } catch (e) {
-        showError(e.message || "Не вдалося завантажити бренди");
+        showError(e.message || "Не вдалося завантажити колекції");
+      }
+    }
+
+    async function loadArticles(brandId) {
+      if (!articleSel) return;
+      resetArticles();
+      if (!brandId) return;
+
+      articleSel.disabled = true;
+      fillSelect(articleSel, [], "Завантаження…", "id", "name");
+      try {
+        const articles = await fetchJson(
+          `/api/form/articles?brand_id=${encodeURIComponent(brandId)}`
+        );
+        if (articles.length === 0) {
+          fillSelect(articleSel, [], "Немає артикулів у колекції", "id", "name");
+          articleSel.required = false;
+          articleSel.disabled = true;
+          if (materialInput && !config.materialFromArticle) {
+            materialInput.required = true;
+          }
+          showError("");
+          return;
+        }
+        fillSelect(articleSel, articles, "Оберіть артикул", "id", "name");
+        articleSel.disabled = false;
+        articleSel.required = true;
+        if (materialInput && config.materialFromArticle) {
+          materialInput.required = false;
+        }
+        showError("");
+      } catch (e) {
+        showError(e.message || "Не вдалося завантажити артикули");
       }
     }
 
@@ -211,6 +266,25 @@
         if (brandSel) {
           loadBrands(clientSel.value);
         }
+      });
+    }
+
+    if (brandSel) {
+      brandSel.addEventListener("change", () => {
+        showError("");
+        loadArticles(brandSel.value);
+      });
+    }
+
+    if (articleSel && materialInput && config.materialFromArticle) {
+      articleSel.addEventListener("change", () => {
+        const selected = articleSel.options[articleSel.selectedIndex];
+        const collection = brandSel && brandSel.options[brandSel.selectedIndex]
+          ? brandSel.options[brandSel.selectedIndex].textContent
+          : "";
+        materialInput.value = selected && selected.value
+          ? `${collection} · ${selected.textContent}`
+          : "";
       });
     }
 

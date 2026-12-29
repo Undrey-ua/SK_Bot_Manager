@@ -63,8 +63,9 @@ from web.auth import (
     require_sale_create,
     require_task_create,
 )
-from web.deps import query_int, query_str
-from web.page_context import load_web_user, page_ctx, scoped_manager_filter
+from bot.services.catalog import CatalogService
+from web.deps import query_int, query_ints, query_str, query_strs
+from web.page_context import load_web_user, page_ctx, scoped_manager_filter, scoped_manager_ids
 from config.team import filter_regional_managers
 from web.roles import (
     can_filter_managers,
@@ -185,12 +186,12 @@ async def _load_stands_clients_detail(request, user, service: AnalyticsService):
     bucket = (query_str(request, "bucket") or "").strip()
     if bucket not in _STANDS_DETAIL_BUCKETS:
         raise HTTPException(status_code=400, detail="Invalid bucket")
-    manager_id = scoped_manager_filter(user, query_int(request, "manager_id"))
+    manager_ids = scoped_manager_ids(user, query_ints(request, "manager_id"))
     filters = ClientFilters(
-        manager_id=manager_id,
-        region_id=query_int(request, "region_id"),
-        city=query_str(request, "city"),
-        stand_id=query_int(request, "stand_id"),
+        manager_ids=manager_ids,
+        region_ids=query_ints(request, "region_id"),
+        cities=query_strs(request, "city"),
+        stand_ids=query_ints(request, "stand_id"),
     )
     city_detail = query_str(request, "city_detail") or None
     detail_kwargs = {
@@ -335,11 +336,11 @@ def _sales_analytics_cache_key(
         str(month),
         str(quarter),
         str(half),
-        "" if filters.manager_id is None else str(filters.manager_id),
-        "" if filters.region_id is None else str(filters.region_id),
-        filters.city or "",
-        "" if filters.stand_id is None else str(filters.stand_id),
-        "" if filters.brand_id is None else str(filters.brand_id),
+        ",".join(str(item) for item in filters.manager_ids),
+        ",".join(str(item) for item in filters.region_ids),
+        ",".join(filters.cities),
+        ",".join(str(item) for item in filters.stand_ids),
+        ",".join(str(item) for item in filters.brand_ids),
         flag(filters.is_potential),
         flag(filters.is_pvc),
         "1" if include_plans else "0",
@@ -401,6 +402,57 @@ def _analytics_partial_query(request: Request) -> str:
     return str(request.url.query)
 
 
+def _analytics_sales_filters(request: Request, user) -> SalesFilters:
+    return SalesFilters(
+        manager_ids=scoped_manager_ids(user, query_ints(request, "manager_id")),
+        region_ids=query_ints(request, "region_id"),
+        cities=query_strs(request, "city"),
+        stand_ids=query_ints(request, "stand_id"),
+        brand_ids=query_ints(request, "brand_id"),
+    )
+
+
+def _analytics_client_filters(request: Request, user) -> ClientFilters:
+    return ClientFilters(
+        manager_ids=scoped_manager_ids(user, query_ints(request, "manager_id")),
+        region_ids=query_ints(request, "region_id"),
+        cities=query_strs(request, "city"),
+        stand_ids=query_ints(request, "stand_id"),
+    )
+
+
+def _clients_for_manager_ids(clients, manager_ids: tuple[int, ...]):
+    if not manager_ids:
+        return clients
+    selected = set(manager_ids)
+    return [client for client in clients if client.manager_id in selected]
+
+
+def _optional_form_int(value: str | None) -> int | None:
+    text = (value or "").strip()
+    if not text:
+        return None
+    if not text.isdigit():
+        raise HTTPException(status_code=400, detail="Невірний артикул")
+    return int(text)
+
+
+async def _resolve_catalog_choice(
+    session: AsyncSession,
+    *,
+    brand_id: int,
+    article_id: int | None,
+):
+    try:
+        return await CatalogService(session).resolve_sale_choice(
+            collection_id=None,
+            brand_id=brand_id,
+            article_id=article_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 def register_panel_routes(
     app,
     *,
@@ -433,7 +485,7 @@ def register_panel_routes(
     ) -> HTMLResponse:
         user = await load_web_user(request, session)
         require_nav(user, "analytics")
-        manager_id = scoped_manager_filter(user, query_int(request, "manager_id"))
+        manager_ids = scoped_manager_ids(user, query_ints(request, "manager_id"))
 
         today = date_cls.today()
         year = year or today.year
@@ -448,23 +500,16 @@ def register_panel_routes(
             section=section,
             analytics_section=section,
             managers=managers,
-            selected_manager_id=manager_id,
+            selected_manager_ids=manager_ids,
         )
 
         if section == "sales":
-            region_id = query_int(request, "region_id")
-            city = query_str(request, "city")
-            stand_id = query_int(request, "stand_id")
-            brand_id = query_int(request, "brand_id")
-            sales_filters = SalesFilters(
-                manager_id=manager_id,
-                region_id=region_id,
-                city=city,
-                stand_id=stand_id,
-                brand_id=brand_id,
-            )
-            filter_clients_pool = await dashboard.list_clients_for_filters(
-                manager_id=manager_id,
+            sales_filters = _analytics_sales_filters(request, user)
+            filter_clients_pool = _clients_for_manager_ids(
+                await dashboard.list_clients_for_filters(
+                    manager_id=manager_ids[0] if len(manager_ids) == 1 else None,
+                ),
+                manager_ids,
             )
             stands = await dashboard.list_active_stands()
             brands = await dashboard.list_all_brands()
@@ -472,8 +517,8 @@ def register_panel_routes(
                 filter_clients_pool,
                 stands,
                 brands,
-                manager_id=manager_id,
-                region_id=region_id,
+                manager_ids=sales_filters.manager_ids,
+                region_ids=sales_filters.region_ids,
             )
             period = _resolve_sales_period(period_kind, year, month, quarter, half)
             bundle = await _load_sales_analytics_bundle(
@@ -516,20 +561,58 @@ def register_panel_routes(
                 filter_cities=filter_opts.cities,
                 filter_stands=filter_opts.stands,
                 filter_brands=filter_opts.brands,
-                selected_region_id=region_id,
-                selected_city=city,
-                selected_stand_id=stand_id,
-                selected_brand_id=brand_id,
+                selected_region_ids=sales_filters.region_ids,
+                selected_cities=sales_filters.cities,
+                selected_stand_ids=sales_filters.stand_ids,
+                selected_brand_ids=sales_filters.brand_ids,
                 sales_has_filters=sales_filters_active(sales_filters),
                 sales_matrix_partial_url=f"/analytics/partials/sales-matrix?{partial_q}",
                 sales_matrix_pdf_url=f"/analytics/sales-matrix.pdf?{partial_q}",
                 inactive_stands_partial_url=f"/analytics/partials/inactive-stands?{partial_q}",
-                sales_return_url=analytics_sales_return_url(
-                    dict(request.query_params)
-                ),
+                sales_return_url=analytics_sales_return_url(request),
                 can_manage_sale=can_manage_sale,
                 sale_default_sold_at=period.start.isoformat(),
                 sales_plan_month_label=uk_month_name(month),
+            )
+            return templates.TemplateResponse(request, "analytics.html", ctx)
+
+        if section == "articles":
+            period = _resolve_sales_period(period_kind, year, month, quarter, half)
+            selected_stand_ids = query_ints(request, "stand_id")
+            selected_client_ids = query_ints(request, "client_id")
+            stands = await dashboard.list_active_stands()
+            clients = _clients_for_manager_ids(
+                await dashboard.list_clients_for_filters(
+                    manager_id=manager_ids[0] if len(manager_ids) == 1 else None,
+                ),
+                manager_ids,
+            )
+            clients.sort(key=lambda c: c.name.casefold())
+            rows = await service.sales_by_article(
+                period,
+                manager_ids=manager_ids or None,
+                stand_ids=list(selected_stand_ids) or None,
+                client_ids=selected_client_ids or None,
+            )
+            total_sales = sum((row.quantity for row in rows), Decimal(0))
+            ctx.update(
+                period_kind=period_kind,
+                year=year,
+                month=month,
+                quarter=quarter,
+                half=half,
+                period_label=period.label,
+                filter_stands=[(s.id, s.name) for s in stands],
+                filter_clients=[(c.id, c.name) for c in clients],
+                selected_stand_ids=selected_stand_ids,
+                selected_client_ids=selected_client_ids,
+                article_sales_rows=rows,
+                total_sales=total_sales,
+                sales_has_filters=bool(
+                    manager_ids and can_filter_managers(user)
+                    or selected_stand_ids
+                    or selected_client_ids
+                ),
             )
             return templates.TemplateResponse(request, "analytics.html", ctx)
 
@@ -548,17 +631,7 @@ def register_panel_routes(
             b_half = periods.b_half
             report_range = periods.report_range
             base_range = periods.base_range
-            region_id = query_int(request, "region_id")
-            city = query_str(request, "city")
-            stand_id = query_int(request, "stand_id")
-            brand_id = query_int(request, "brand_id")
-            sales_filters = SalesFilters(
-                manager_id=manager_id,
-                region_id=region_id,
-                city=city,
-                stand_id=stand_id,
-                brand_id=brand_id,
-            )
+            sales_filters = _analytics_sales_filters(request, user)
 
             async with perf_span("analytics.compare"):
                 all_clients = await service.list_non_pvc_clients()
@@ -568,8 +641,8 @@ def register_panel_routes(
                     all_clients,
                     stands,
                     brands,
-                    manager_id=manager_id,
-                    region_id=region_id,
+                    manager_ids=sales_filters.manager_ids,
+                    region_ids=sales_filters.region_ids,
                 )
 
                 compare_managers = await service.compare_managers_table(
@@ -650,50 +723,51 @@ def register_panel_routes(
                 filter_cities=filter_opts.cities,
                 filter_stands=filter_opts.stands,
                 filter_brands=filter_opts.brands,
-                selected_region_id=region_id,
-                selected_city=city,
-                selected_stand_id=stand_id,
-                selected_brand_id=brand_id,
+                selected_region_ids=sales_filters.region_ids,
+                selected_cities=sales_filters.cities,
+                selected_stand_ids=sales_filters.stand_ids,
+                selected_brand_ids=sales_filters.brand_ids,
                 sales_has_filters=sales_filters_active(sales_filters),
             )
             return templates.TemplateResponse(request, "analytics_compare.html", ctx)
 
         if section == "stands":
-            region_id = query_int(request, "region_id")
-            city = query_str(request, "city")
-            stand_id = query_int(request, "stand_id")
-            filters = ClientFilters(
-                manager_id=manager_id,
-                region_id=region_id,
-                city=city,
-                stand_id=stand_id,
-            )
+            filters = _analytics_client_filters(request, user)
             async with perf_span("analytics.stands"):
                 all_clients = await service.list_non_pvc_clients()
                 stands = await dashboard.list_active_stands()
                 opts = build_client_filter_options(
                     all_clients,
                     stands,
-                    manager_id=manager_id,
-                    region_id=region_id,
+                    manager_ids=filters.manager_ids,
+                    region_ids=filters.region_ids,
                 )
                 owner = data_owner_manager_id(user) or user.id
-                if can_filter_managers(user) and manager_id is None:
+                if can_filter_managers(user) and not filters.manager_ids:
                     move_clients = all_clients
-                elif manager_id is not None:
-                    move_clients = [c for c in all_clients if c.manager_id == manager_id]
+                elif filters.manager_ids:
+                    move_clients = [
+                        c for c in all_clients if c.manager_id in filters.manager_ids
+                    ]
                 else:
                     move_clients = [c for c in all_clients if c.manager_id == owner]
 
                 scope_name = "всі"
-                if manager_id is not None:
-                    picked = next((m for m in managers if m.id == manager_id), None)
+                if len(filters.manager_ids) == 1:
+                    picked = next(
+                        (m for m in managers if m.id == filters.manager_ids[0]),
+                        None,
+                    )
                     if picked is not None:
                         scope_name = picked.name.split()[0]
+                elif len(filters.manager_ids) > 1:
+                    scope_name = "кілька менеджерів"
                 elif not can_filter_managers(user):
                     scope_name = user.name.split()[0]
 
-                wh_owner = manager_id or owner
+                wh_owner = (
+                    filters.manager_ids[0] if len(filters.manager_ids) == 1 else owner
+                )
                 wh_svc = StandTransferService(session)
                 wh_stock = await wh_svc.list_warehouse_stock(wh_owner)
                 stands_total_by_manager = await service.stands_total_by_manager(filters)
@@ -718,11 +792,16 @@ def register_panel_routes(
                 filter_regions=opts.regions,
                 filter_cities=opts.cities,
                 filter_stands=opts.stands,
-                selected_region_id=region_id,
-                selected_city=city,
-                selected_stand_id=stand_id,
+                selected_region_ids=filters.region_ids,
+                selected_cities=filters.cities,
+                selected_stand_ids=filters.stand_ids,
                 stands_has_filters=any(
-                    [manager_id, region_id, city, stand_id is not None]
+                    [
+                        filters.manager_ids and can_filter_managers(user),
+                        filters.region_ids,
+                        filters.cities,
+                        filters.stand_ids,
+                    ]
                 ),
                 move_clients=move_clients,
                 client_stands_json=client_stands_map_json(move_clients),
@@ -745,19 +824,12 @@ def register_panel_routes(
     ) -> HTMLResponse:
         user = await load_web_user(request, session)
         require_nav(user, "analytics")
-        manager_id = scoped_manager_filter(user, query_int(request, "manager_id"))
         today = date_cls.today()
         year = year or today.year
         month = month or today.month
         quarter = quarter or ((month - 1) // 3 + 1)
         half = half or (1 if month <= 6 else 2)
-        sales_filters = SalesFilters(
-            manager_id=manager_id,
-            region_id=query_int(request, "region_id"),
-            city=query_str(request, "city"),
-            stand_id=query_int(request, "stand_id"),
-            brand_id=query_int(request, "brand_id"),
-        )
+        sales_filters = _analytics_sales_filters(request, user)
         period = _resolve_sales_period(period_kind, year, month, quarter, half)
         sales_matrix_cols, sales_matrix_rows = await service.sales_matrix_from_stands(
             period, sales_filters
@@ -782,20 +854,13 @@ def register_panel_routes(
     ) -> Response:
         user = await load_web_user(request, session)
         require_nav(user, "analytics")
-        manager_id = scoped_manager_filter(user, query_int(request, "manager_id"))
         today = date_cls.today()
         year = query_int(request, "year", default=today.year) or today.year
         month = query_int(request, "month", default=today.month) or today.month
         quarter = query_int(request, "quarter") or ((month - 1) // 3 + 1)
         half = query_int(request, "half") or (1 if month <= 6 else 2)
         period_kind = query_str(request, "period_kind", default="month") or "month"
-        sales_filters = SalesFilters(
-            manager_id=manager_id,
-            region_id=query_int(request, "region_id"),
-            city=query_str(request, "city"),
-            stand_id=query_int(request, "stand_id"),
-            brand_id=query_int(request, "brand_id"),
-        )
+        sales_filters = _analytics_sales_filters(request, user)
         period = _resolve_sales_period(period_kind, year, month, quarter, half)
         sales_matrix_cols, sales_matrix_rows = await service.sales_matrix_from_stands(
             period, sales_filters
@@ -827,13 +892,7 @@ def register_panel_routes(
     ) -> HTMLResponse:
         user = await load_web_user(request, session)
         require_nav(user, "analytics")
-        manager_id = scoped_manager_filter(user, query_int(request, "manager_id"))
-        sales_filters = SalesFilters(
-            manager_id=manager_id,
-            region_id=query_int(request, "region_id"),
-            city=query_str(request, "city"),
-            stand_id=query_int(request, "stand_id"),
-        )
+        sales_filters = _analytics_sales_filters(request, user)
         inactive_filters = sales_filters_to_client(sales_filters)
         inactive_3, inactive_6 = await service.stands_not_worked(inactive_filters)
         stands_not_worked_rows = sorted(
@@ -874,14 +933,7 @@ def register_panel_routes(
         periods = _resolve_compare_periods(
             request, today=today, default_quarter=default_quarter
         )
-        manager_id = scoped_manager_filter(user, query_int(request, "manager_id"))
-        sales_filters = SalesFilters(
-            manager_id=manager_id,
-            region_id=query_int(request, "region_id"),
-            city=query_str(request, "city"),
-            stand_id=query_int(request, "stand_id"),
-            brand_id=query_int(request, "brand_id"),
-        )
+        sales_filters = _analytics_sales_filters(request, user)
         date_range = periods.report_range if side == "report" else periods.base_range
         category_rules = await CompareCategoryRuleRepository(session).list_all()
         rows = await service.compare_category_clients(
@@ -977,6 +1029,13 @@ def register_panel_routes(
         if sale.brand is not None and sale.brand.id not in {b.id for b in brands}:
             brands.append(sale.brand)
         brands.sort(key=lambda b: (b.sort_order, b.name))
+        catalog = CatalogService(session)
+        collection = await catalog.get_collection_by_brand(sale.brand_id)
+        articles = []
+        if collection is not None:
+            articles = [
+                row for row in collection.articles if row.is_active or row.id == sale.article_id
+            ]
         return_url = request.query_params.get("return_url") or "/analytics?section=sales"
         return templates.TemplateResponse(
             request,
@@ -988,6 +1047,7 @@ def register_panel_routes(
                 sale=sale,
                 clients=clients,
                 brands=brands,
+                articles=articles,
                 return_url=return_url,
             ),
         )
@@ -1001,6 +1061,7 @@ def register_panel_routes(
         _auth: Response | None = Depends(require_auth),
         client_id: int = Form(...),
         brand_id: int = Form(...),
+        article_id: str = Form(""),
         quantity: str = Form(...),
         sold_at: str = Form(...),
         comment: str = Form(""),
@@ -1023,7 +1084,11 @@ def register_panel_routes(
         allowed_ids = {b.id for b in brands_for_client(client, all_brands)}
         same_sale = brand_id == sale.brand_id and client_id == sale.client_id
         if brand_id not in allowed_ids and not same_sale:
-            raise HTTPException(status_code=400, detail="Невірна торгова марка")
+            raise HTTPException(status_code=400, detail="Невірна колекція")
+        parsed_article_id = _optional_form_int(article_id)
+        _brand, _collection, article = await _resolve_catalog_choice(
+            session, brand_id=brand_id, article_id=parsed_article_id
+        )
         if same_sale:
             from_swatch = sale.from_swatch
         else:
@@ -1049,6 +1114,8 @@ def register_panel_routes(
             sold_at=sale_date,
             comment=comment.strip() or None,
             from_swatch=from_swatch,
+            article_id=article.id if article is not None else None,
+            update_article=True,
         )
         await session.commit()
         invalidate_sales_analytics_cache()
@@ -1081,6 +1148,7 @@ def register_panel_routes(
         _auth: Response | None = Depends(require_auth),
         client_id: int = Form(...),
         brand_id: int = Form(...),
+        article_id: str = Form(""),
         quantity: str = Form(...),
         sold_at: str = Form(...),
         comment: str = Form(""),
@@ -1115,7 +1183,11 @@ def register_panel_routes(
         all_brands = await BrandRepository(session).list_active()
         allowed_ids = {b.id for b in brands_for_client(client, all_brands)}
         if brand_id not in allowed_ids:
-            raise HTTPException(status_code=400, detail="Невірна торгова марка")
+            raise HTTPException(status_code=400, detail="Невірна колекція")
+        parsed_article_id = _optional_form_int(article_id)
+        _brand, _collection, article = await _resolve_catalog_choice(
+            session, brand_id=brand_id, article_id=parsed_article_id
+        )
         from_swatch = sale_is_from_swatch(client, brand_id, all_brands)
 
         try:
@@ -1138,6 +1210,7 @@ def register_panel_routes(
             sold_at=sale_date,
             comment=comment.strip() or None,
             from_swatch=from_swatch,
+            article_id=article.id if article is not None else None,
         )
         await session.commit()
         invalidate_sales_analytics_cache()
@@ -1242,7 +1315,9 @@ def register_panel_routes(
         _auth: Response | None = Depends(require_auth),
         region_id: int = Form(...),
         client_id: int = Form(...),
-        material: str = Form(...),
+        material: str = Form(""),
+        brand_id: str = Form(""),
+        article_id: str = Form(""),
         quantity: str = Form(...),
         manager_id: str = Form(""),
         return_manager_id: str = Form(""),
@@ -1288,9 +1363,24 @@ def register_panel_routes(
         ):
             raise HTTPException(status_code=400, detail="Невірний клієнт")
 
+        parsed_article_id = _optional_form_int(article_id)
+        parsed_brand_id = _optional_form_int(brand_id)
+        article = None
+        collection = None
+        if parsed_brand_id is not None:
+            _brand, collection, article = await _resolve_catalog_choice(
+                session, brand_id=parsed_brand_id, article_id=parsed_article_id
+            )
         material_text = material.strip()
+        if article is not None:
+            from utils.catalog import reserve_material_label
+
+            material_text = reserve_material_label(
+                collection.name if collection is not None else "",
+                article.code,
+            )
         if not material_text:
-            raise HTTPException(status_code=400, detail="Вкажіть матеріал")
+            raise HTTPException(status_code=400, detail="Оберіть артикул")
 
         try:
             qty = Decimal(quantity.replace(",", ".").strip())
@@ -1307,6 +1397,7 @@ def register_panel_routes(
             material=material_text,
             quantity=qty,
             created_by_id=user.id,
+            article_id=article.id if article is not None else None,
         )
         creator = await session.get(User, user.id)
         await session.commit()
@@ -1376,6 +1467,7 @@ def register_panel_routes(
         _auth: Response | None = Depends(require_auth),
         reserve_id: int = Form(...),
         brand_id: int = Form(...),
+        article_id: str = Form(""),
         quantity: str = Form(...),
         return_manager_id: str = Form(""),
     ) -> Response:
@@ -1401,7 +1493,13 @@ def register_panel_routes(
         all_brands = await BrandRepository(session).list_active()
         allowed_ids = {b.id for b in brands_for_client(client, all_brands)}
         if brand_id not in allowed_ids:
-            raise HTTPException(status_code=400, detail="Невірна торгова марка")
+            raise HTTPException(status_code=400, detail="Невірна колекція")
+        parsed_article_id = _optional_form_int(article_id)
+        if parsed_article_id is None and reserve.article_id is not None:
+            parsed_article_id = reserve.article_id
+        _brand, _collection, article = await _resolve_catalog_choice(
+            session, brand_id=brand_id, article_id=parsed_article_id
+        )
         from_swatch = sale_is_from_swatch(client, brand_id, all_brands)
 
         try:
@@ -1423,6 +1521,7 @@ def register_panel_routes(
             sold_at=sold_at,
             comment=comment,
             from_swatch=from_swatch,
+            article_id=article.id if article is not None else None,
         )
         if await repo.mark_sold(reserve_id) is None:
             raise HTTPException(status_code=400, detail="Не вдалося закрити резерв")
