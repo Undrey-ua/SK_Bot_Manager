@@ -57,6 +57,38 @@ def prev_year_range(year: int) -> DateRange:
     return year_range(year - 1)
 
 
+def prev_halfyear_range(year: int, half: int) -> DateRange:
+    if half == 1:
+        return halfyear_range(year - 1, 2)
+    return halfyear_range(year, 1)
+
+
+def previous_period_range(kind: str, period: DateRange) -> DateRange:
+    start = period.start
+    if kind == "quarter":
+        quarter = (start.month - 1) // 3 + 1
+        return prev_quarter_range(start.year, quarter)
+    if kind == "halfyear":
+        half = 1 if start.month <= 6 else 2
+        return prev_halfyear_range(start.year, half)
+    if kind == "year":
+        return prev_year_range(start.year)
+    return prev_month_range(start.year, start.month)
+
+
+def history_period_ranges(kind: str, report: DateRange, count: int) -> list[DateRange]:
+    """Періоди історії, що закінчуються періодом звіту. Найстаріший — перший."""
+    if count <= 0:
+        return []
+    ranges = [report]
+    current = report
+    for _ in range(count - 1):
+        current = previous_period_range(kind, current)
+        ranges.append(current)
+    ranges.reverse()
+    return ranges
+
+
 def current_month_range(today: date | None = None) -> DateRange:
     today = today or date.today()
     return month_range(today.year, today.month)

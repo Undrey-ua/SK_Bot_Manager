@@ -116,6 +116,7 @@ from web.ttl_cache import get_or_load, invalidate_sales_analytics_cache
 from web.utils import (
     client_stands_map_json,
     parse_manager_task_kind_filter,
+    plan_progress_pct,
     tasks_page_query,
     today_kyiv,
     uk_month_name,
@@ -348,6 +349,52 @@ def _sales_analytics_cache_key(
     return "sales-bundle:" + "\x1f".join(parts)
 
 
+def _plan_total(rows: list[SalesPlanProgress]) -> SalesPlanProgress | None:
+    if not rows:
+        return None
+    actual = sum((row.actual for row in rows), Decimal(0))
+    targets = [row.target for row in rows if row.target is not None]
+    target = sum(targets, Decimal(0)) if targets else None
+    return SalesPlanProgress(
+        manager_id=0,
+        manager_name="Разом",
+        target=target,
+        actual=actual,
+        pct=plan_progress_pct(actual, target),
+        plan_complete=all(row.target is not None and row.plan_complete for row in rows),
+    )
+
+
+def _with_plan_progress(
+    items: list[dict],
+    base_rows: list[SalesPlanProgress],
+    report_rows: list[SalesPlanProgress],
+) -> list[dict]:
+    base_by_name = {row.manager_name: row for row in base_rows}
+    report_by_name = {row.manager_name: row for row in report_rows}
+    enriched: list[dict] = []
+    for item in items:
+        row = dict(item)
+        base_plan = base_by_name.get(str(item["label"]))
+        report_plan = report_by_name.get(str(item["label"]))
+        row["base_plan_pct"] = (
+            base_plan.pct if base_plan and base_plan.target and base_plan.plan_complete else None
+        )
+        row["report_plan_pct"] = (
+            report_plan.pct
+            if report_plan and report_plan.target and report_plan.plan_complete
+            else None
+        )
+        row["base_plan_incomplete"] = bool(
+            base_plan and base_plan.target and not base_plan.plan_complete
+        )
+        row["report_plan_incomplete"] = bool(
+            report_plan and report_plan.target and not report_plan.plan_complete
+        )
+        enriched.append(row)
+    return enriched
+
+
 async def _load_sales_analytics_bundle(
     service: AnalyticsService,
     plan_service: SalesPlanService,
@@ -388,7 +435,10 @@ async def _load_sales_analytics_bundle(
                 "total_sales": await service.sales_total(period, sales_filters),
                 "sales_ledger": await service.sales_ledger(period, sales_filters),
                 "sales_plan_progress": (
-                    await plan_service.progress_for_all_managers(year=year, month=month)
+                    await plan_service.progress_for_range(
+                        month_range(year, month),
+                        manager_ids=sales_filters.manager_ids,
+                    )
                     if include_plans
                     else []
                 ),
@@ -557,6 +607,7 @@ def register_panel_routes(
                 total_sales=bundle["total_sales"],
                 sales_ledger=bundle["sales_ledger"],
                 sales_plan_progress=bundle["sales_plan_progress"],
+                sales_plan_total=_plan_total(bundle["sales_plan_progress"]),
                 filter_regions=filter_opts.regions,
                 filter_cities=filter_opts.cities,
                 filter_stands=filter_opts.stands,
@@ -684,6 +735,23 @@ def register_panel_routes(
                 compare_sales_trend = build_monthly_sales_trend(
                     current_months, prior_months
                 )
+                compare_plan_report = []
+                compare_plan_base = []
+                compare_plan_history = None
+                if can_filter_managers(user):
+                    compare_plan_report = await plan_service.progress_for_range(
+                        report_range,
+                        manager_ids=sales_filters.manager_ids,
+                    )
+                    compare_plan_base = await plan_service.progress_for_range(
+                        base_range,
+                        manager_ids=sales_filters.manager_ids,
+                    )
+                    compare_plan_history = await plan_service.history_for_kind(
+                        compare_kind,
+                        report_range,
+                        manager_ids=sales_filters.manager_ids,
+                    )
 
             ctx.update(
                 compare_kind=compare_kind,
@@ -706,7 +774,22 @@ def register_panel_routes(
                 compare_total_report_pct=compare_total_report_pct,
                 compare_sales_trend=compare_sales_trend,
                 compare_brand_bars=build_compare_bar_items(compare_brands),
-                compare_manager_bars=build_compare_bar_items(compare_managers),
+                compare_manager_bars=_with_plan_progress(
+                    build_compare_bar_items(compare_managers),
+                    compare_plan_base,
+                    compare_plan_report,
+                ),
+                compare_plan_report=compare_plan_report,
+                compare_plan_base=compare_plan_base,
+                compare_plan_report_by_name={
+                    row.manager_name: row for row in compare_plan_report
+                },
+                compare_plan_base_by_name={
+                    row.manager_name: row for row in compare_plan_base
+                },
+                compare_plan_report_total=_plan_total(compare_plan_report),
+                compare_plan_base_total=_plan_total(compare_plan_base),
+                compare_plan_history=compare_plan_history,
                 compare_activity_detail=build_compare_activity_detail_view(
                     compare_activity_detail
                 ),
@@ -728,6 +811,12 @@ def register_panel_routes(
                 selected_stand_ids=sales_filters.stand_ids,
                 selected_brand_ids=sales_filters.brand_ids,
                 sales_has_filters=sales_filters_active(sales_filters),
+                compare_plan_slice_filters=bool(
+                    sales_filters.region_ids
+                    or sales_filters.cities
+                    or sales_filters.stand_ids
+                    or sales_filters.brand_ids
+                ),
             )
             return templates.TemplateResponse(request, "analytics_compare.html", ctx)
 

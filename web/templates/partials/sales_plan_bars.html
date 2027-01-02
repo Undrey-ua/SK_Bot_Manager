@@ -1,6 +1,7 @@
 <div class="sales-plan-bars">
   {% for row in sales_plan_progress %}
-  {% set bar_pct = row.pct if row.pct <= 100 else 100 %}
+  {% set scale = row.pct if row.pct > 100 else 100 %}
+  {% set fill_pct = (row.pct / scale * 100) if row.target else 0 %}
   <div class="sales-plan-bar">
     <div class="sales-plan-bar__header">
       <span class="sales-plan-bar__name">{{ row.manager_name }}</span>
@@ -12,10 +13,16 @@
         / — кв. м
         {% endif %}
         · <strong>{{ row.pct }}%</strong>
+        {% if row.pct > 100 %}
+        <span class="sales-plan-bar__over">+{{ row.pct - 100 }}%</span>
+        {% endif %}
       </span>
     </div>
-    <div class="sales-plan-bar__track" role="progressbar" aria-valuenow="{{ row.pct }}" aria-valuemin="0" aria-valuemax="100">
-      <div class="sales-plan-bar__fill{% if row.pct >= 100 %} sales-plan-bar__fill--done{% elif row.pct >= 75 %} sales-plan-bar__fill--good{% endif %}" style="width: {{ bar_pct }}%"></div>
+    <div class="sales-plan-bar__track" role="progressbar" aria-valuenow="{{ row.pct }}" aria-valuemin="0" aria-valuemax="{{ scale }}">
+      <div class="sales-plan-bar__fill{% if row.pct >= 100 %} sales-plan-bar__fill--done{% elif row.pct >= 75 %} sales-plan-bar__fill--good{% endif %}" style="width: {{ fill_pct }}%"></div>
+      {% if row.pct > 100 %}
+      <span class="sales-plan-bar__mark" style="left: {{ 100 / scale * 100 }}%" title="100% плану"></span>
+      {% endif %}
     </div>
   </div>
   {% else %}

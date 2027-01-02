@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -43,6 +43,23 @@ class ManagerSalesPlanRepository(BaseRepository):
                 ManagerSalesPlan.month == month,
             )
             .order_by(ManagerSalesPlan.manager_id)
+        )
+        return list(result.scalars().all())
+
+    async def list_between(self, start: date, end: date) -> list[ManagerSalesPlan]:
+        """Плани, чий місяць перетинає [start, end)."""
+        start_key = start.year * 12 + start.month
+        last = end.fromordinal(end.toordinal() - 1)
+        end_key = last.year * 12 + last.month
+        period_key = ManagerSalesPlan.year * 12 + ManagerSalesPlan.month
+        result = await self._session.execute(
+            select(ManagerSalesPlan)
+            .where(period_key >= start_key, period_key <= end_key)
+            .order_by(
+                ManagerSalesPlan.year,
+                ManagerSalesPlan.month,
+                ManagerSalesPlan.manager_id,
+            )
         )
         return list(result.scalars().all())
 

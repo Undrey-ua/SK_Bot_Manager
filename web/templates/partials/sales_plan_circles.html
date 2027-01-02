@@ -1,0 +1,59 @@
+{% macro plan_circle(row, large=false) %}
+{% set fact_n = row.actual|float %}
+{% set plan_n = row.target|float if row.target else 0 %}
+{% set share_base = fact_n + plan_n %}
+{% set fact_share = (fact_n / share_base * 100) if share_base else 0 %}
+<figure class="plan-circle{% if large %} plan-circle--lg{% endif %}">
+  <div
+    class="plan-pie{% if row.target and row.plan_complete and row.pct > 100 %} plan-pie--over{% endif %}{% if row.target and not row.plan_complete %} plan-pie--partial{% endif %}"
+    style="--fact-share: {{ '%.2f'|format(fact_share) }}"
+    role="img"
+    aria-label="{{ row.manager_name }}: факт {{ format_qty(row.actual, decimals=1) }} кв. м{% if row.target %}, план {{ format_qty(row.target, decimals=0) }} кв. м{% endif %}"
+  >
+    <div class="plan-pie__inner">
+      {% if row.target %}
+        {% if row.plan_complete %}
+        <span class="plan-pie__pct">{{ row.pct }}%</span>
+        {% if row.pct > 100 %}
+        <span class="plan-pie__over">+{{ row.pct - 100 }}%</span>
+        {% endif %}
+        {% else %}
+        <span class="plan-pie__pct plan-pie__pct--partial">неповн.</span>
+        {% endif %}
+      {% else %}
+        <span class="plan-pie__pct">—</span>
+      {% endif %}
+      <span class="plan-pie__values">
+        {{ format_qty(row.actual, decimals=1) }}
+        {% if row.target %}
+        / {{ format_qty(row.target, decimals=0) }}
+        {% endif %}
+      </span>
+      <span class="plan-pie__unit">кв. м</span>
+    </div>
+  </div>
+  <figcaption class="plan-circle__name">{{ row.manager_name }}</figcaption>
+  <div class="plan-circle__legend">
+    <span><i class="plan-circle__dot plan-circle__dot--fact"></i>Факт {{ format_qty(row.actual, decimals=1) }}</span>
+    <span><i class="plan-circle__dot plan-circle__dot--plan"></i>План {% if row.target %}{{ format_qty(row.target, decimals=0) }}{% else %}—{% endif %}</span>
+  </div>
+</figure>
+{% endmacro %}
+
+{% set circle_rows = plan_circle_rows | selectattr('target') | list %}
+{% if plan_circle_total and plan_circle_total.target %}
+<div class="plan-circles">
+  {% if circle_rows|length == 1 %}
+  {{ plan_circle(circle_rows[0], large=true) }}
+  {% else %}
+  {{ plan_circle(plan_circle_total, large=true) }}
+  {% if circle_rows %}
+  <div class="plan-circles__managers">
+    {% for row in circle_rows %}
+    {{ plan_circle(row) }}
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+{% endif %}

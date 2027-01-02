@@ -12,8 +12,20 @@ from database.models import User
 from database.repositories.sales_plan import ManagerSalesPlanRepository
 from database.repositories.sale import SaleRepository
 from database.repositories.user import UserRepository
-from web.analytics_periods import month_range
+from web.analytics_periods import (
+    DateRange,
+    history_period_ranges,
+    month_range,
+    months_in_range,
+)
 from web.utils import plan_progress_pct
+
+HISTORY_PERIOD_COUNTS = {
+    "month": 12,
+    "quarter": 8,
+    "halfyear": 6,
+    "year": 5,
+}
 
 
 @dataclass(frozen=True)
@@ -23,6 +35,76 @@ class SalesPlanProgress:
     target: Decimal | None
     actual: Decimal
     pct: int
+    plan_complete: bool = True
+
+
+@dataclass(frozen=True)
+class PlanHistoryCell:
+    actual: Decimal
+    target: Decimal | None
+    pct: int
+    plan_complete: bool = True
+
+
+@dataclass(frozen=True)
+class PlanHistoryRow:
+    label: str
+    cells: tuple[PlanHistoryCell, ...]
+    total: PlanHistoryCell
+
+
+@dataclass(frozen=True)
+class PlanHistory:
+    manager_names: tuple[str, ...]
+    rows: tuple[PlanHistoryRow, ...]
+
+
+def _sum_target(
+    plan_by_manager_month: dict[tuple[int, int, int], Decimal],
+    manager_id: int,
+    months: list[DateRange],
+) -> tuple[Decimal | None, bool]:
+    total = Decimal(0)
+    found = 0
+    for month in months:
+        key = (manager_id, month.start.year, month.start.month)
+        target = plan_by_manager_month.get(key)
+        if target is None:
+            continue
+        total += target
+        found += 1
+    if found == 0:
+        return None, False
+    return total, found == len(months)
+
+
+def _sum_actual(
+    actual_by_manager_month: dict[tuple[int, int, int], Decimal],
+    manager_id: int,
+    months: list[DateRange],
+) -> Decimal:
+    total = Decimal(0)
+    for month in months:
+        total += actual_by_manager_month.get(
+            (manager_id, month.start.year, month.start.month),
+            Decimal(0),
+        )
+    return total
+
+
+def _total_cell(cells: list[PlanHistoryCell] | list[SalesPlanProgress]) -> PlanHistoryCell:
+    actual = sum((cell.actual for cell in cells), Decimal(0))
+    targets = [cell.target for cell in cells if cell.target is not None]
+    target = sum(targets, Decimal(0)) if targets else None
+    complete = bool(cells) and all(
+        cell.target is not None and cell.plan_complete for cell in cells
+    )
+    return PlanHistoryCell(
+        actual=actual,
+        target=target,
+        pct=plan_progress_pct(actual, target),
+        plan_complete=complete,
+    )
 
 
 class SalesPlanService:
@@ -54,15 +136,19 @@ class SalesPlanService:
         year: int,
         month: int,
     ) -> SalesPlanProgress:
-        plan = await self._plans.get_for_period(manager_id, year=year, month=month)
-        actual = await self.actual_for_manager(manager_id, year=year, month=month)
-        target = plan.target_sqm if plan else None
+        rows = await self.progress_for_range(
+            month_range(year, month),
+            manager_ids=(manager_id,),
+        )
+        if rows:
+            return rows[0]
         return SalesPlanProgress(
             manager_id=manager_id,
             manager_name=manager_name,
-            target=target,
-            actual=actual,
-            pct=plan_progress_pct(actual, target),
+            target=None,
+            actual=Decimal(0),
+            pct=0,
+            plan_complete=False,
         )
 
     async def progress_for_all_managers(
@@ -71,32 +157,80 @@ class SalesPlanService:
         year: int,
         month: int,
     ) -> list[SalesPlanProgress]:
-        managers = filter_regional_managers(await self._users.list_all())
+        return await self.progress_for_range(month_range(year, month))
+
+    async def progress_for_range(
+        self,
+        period: DateRange,
+        *,
+        manager_ids: tuple[int, ...] = (),
+    ) -> list[SalesPlanProgress]:
+        managers = await self._managers(manager_ids)
         if not managers:
             return []
 
-        period = month_range(year, month)
-        plans = await self._plans.list_for_period(year=year, month=month)
-        plan_by_manager = {p.manager_id: p.target_sqm for p in plans}
-        actual_by_manager = await self._sales.sum_quantity_by_manager_between(
-            period.start,
-            period.end,
-        )
-
+        months = months_in_range(period)
+        plan_map, actual_map = await self._load_maps(period)
         rows: list[SalesPlanProgress] = []
-        for m in managers:
-            target = plan_by_manager.get(m.id)
-            actual = actual_by_manager.get(m.id, Decimal(0))
+        for manager in managers:
+            target, complete = _sum_target(plan_map, manager.id, months)
+            actual = _sum_actual(actual_map, manager.id, months)
             rows.append(
                 SalesPlanProgress(
-                    manager_id=m.id,
-                    manager_name=m.name,
+                    manager_id=manager.id,
+                    manager_name=manager.name,
                     target=target,
                     actual=actual,
                     pct=plan_progress_pct(actual, target),
+                    plan_complete=complete,
                 )
             )
         return rows
+
+    async def history_for_kind(
+        self,
+        kind: str,
+        report_range: DateRange,
+        *,
+        manager_ids: tuple[int, ...] = (),
+    ) -> PlanHistory:
+        managers = await self._managers(manager_ids)
+        count = HISTORY_PERIOD_COUNTS.get(kind, HISTORY_PERIOD_COUNTS["month"])
+        periods = history_period_ranges(kind, report_range, count)
+        if not managers or not periods:
+            return PlanHistory(manager_names=(), rows=())
+
+        span = DateRange(periods[0].start, periods[-1].end, "")
+        plan_map, actual_map = await self._load_maps(span)
+        rows: list[PlanHistoryRow] = []
+        for period in periods:
+            months = months_in_range(period)
+            cells: list[PlanHistoryCell] = []
+            for manager in managers:
+                target, complete = _sum_target(plan_map, manager.id, months)
+                actual = _sum_actual(actual_map, manager.id, months)
+                cells.append(
+                    PlanHistoryCell(
+                        actual=actual,
+                        target=target,
+                        pct=plan_progress_pct(actual, target),
+                        plan_complete=complete,
+                    )
+                )
+            total = _total_cell(cells)
+            if total.target is None:
+                continue
+            rows.append(
+                PlanHistoryRow(
+                    label=period.label,
+                    cells=tuple(cells),
+                    total=total,
+                )
+            )
+        return PlanHistory(
+            manager_names=tuple(manager.name for manager in managers),
+            rows=tuple(rows),
+        )
 
     async def plans_map_for_period(
         self,
@@ -128,3 +262,27 @@ class SalesPlanService:
 
     async def regional_managers(self) -> list[User]:
         return filter_regional_managers(await self._users.list_all())
+
+    async def _managers(self, manager_ids: tuple[int, ...]) -> list[User]:
+        managers = await self.regional_managers()
+        if manager_ids:
+            allowed = set(manager_ids)
+            managers = [manager for manager in managers if manager.id in allowed]
+        return managers
+
+    async def _load_maps(
+        self,
+        period: DateRange,
+    ) -> tuple[
+        dict[tuple[int, int, int], Decimal],
+        dict[tuple[int, int, int], Decimal],
+    ]:
+        plans = await self._plans.list_between(period.start, period.end)
+        plan_map = {
+            (plan.manager_id, plan.year, plan.month): plan.target_sqm for plan in plans
+        }
+        actual_map = await self._sales.sum_quantity_by_manager_and_month_between(
+            period.start,
+            period.end,
+        )
+        return plan_map, actual_map

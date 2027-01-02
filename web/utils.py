@@ -99,7 +99,7 @@ def uk_month_name(month: int) -> str:
 def plan_progress_pct(actual: Decimal, target: Decimal | None) -> int:
     if target is None or target <= 0:
         return 0
-    return int(min(Decimal(100), (actual / target * Decimal(100)).quantize(Decimal("1"))))
+    return int((actual / target * Decimal(100)).quantize(Decimal("1")))
 
 
 def parse_manager_task_kind_filter(raw: str | None) -> str | None:

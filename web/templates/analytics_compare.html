@@ -173,11 +173,17 @@
     <div class="label">Базовий період · {{ base_label }}</div>
     <div class="value">{{ format_qty(compare_total.previous) }}</div>
     <div class="stat-card__unit">кв. м</div>
+    {% if compare_plan_base_total and compare_plan_base_total.target %}
+    <div class="stat-card__plan">План {{ format_qty(compare_plan_base_total.target, decimals=0) }} · <strong>{% if compare_plan_base_total.plan_complete %}{{ compare_plan_base_total.pct }}%{% else %}неповн.{% endif %}</strong></div>
+    {% endif %}
   </div>
   <div class="stat-card stat-card--compare-report">
     <div class="label">Період звіту · {{ report_label }}</div>
     <div class="value">{{ format_qty(compare_total.current) }}</div>
     <div class="stat-card__unit">кв. м</div>
+    {% if compare_plan_report_total and compare_plan_report_total.target %}
+    <div class="stat-card__plan">План {{ format_qty(compare_plan_report_total.target, decimals=0) }} · <strong>{% if compare_plan_report_total.plan_complete %}{{ compare_plan_report_total.pct }}%{% else %}неповн.{% endif %}</strong></div>
+    {% endif %}
   </div>
   <div class="stat-card stat-card--compare-delta{% if compare_total.delta > 0 %} stat-card--success{% elif compare_total.delta < 0 %} stat-card--warn{% endif %}">
     <div class="label">Зміна</div>
@@ -185,6 +191,30 @@
     <div class="stat-card__unit">{% if compare_total.pct is not none %}{{ format_signed_pct(compare_total.pct) }}{% else %}—{% endif %}</div>
   </div>
 </div>
+{% endif %}
+
+{% if can_filter_managers and compare_plan_report_total and compare_plan_report_total.target %}
+<section class="card plan-circles-card">
+  <h2>План / факт — {{ report_label }}</h2>
+  {% if compare_plan_slice_filters %}
+  <p class="muted compare-brand-note">Виконання плану рахується по всіх продажах менеджера, без фільтрів області, міста, стенду і марки.</p>
+  {% endif %}
+  {% set plan_circle_rows = compare_plan_report %}
+  {% set plan_circle_total = compare_plan_report_total %}
+  {% include "partials/sales_plan_circles.html" %}
+</section>
+{% endif %}
+
+{% if can_filter_managers and compare_plan_base_total and compare_plan_base_total.target %}
+<section class="card plan-circles-card">
+  <h2>План / факт — {{ base_label }}</h2>
+  {% if compare_plan_slice_filters %}
+  <p class="muted compare-brand-note">Виконання плану рахується по всіх продажах менеджера, без фільтрів області, міста, стенду і марки.</p>
+  {% endif %}
+  {% set plan_circle_rows = compare_plan_base %}
+  {% set plan_circle_total = compare_plan_base_total %}
+  {% include "partials/sales_plan_circles.html" %}
+</section>
 {% endif %}
 
 {% macro compare_bar_delta(item) %}
@@ -459,12 +489,12 @@
           <div class="compare-bar-line">
             <span class="compare-bar-line__tag compare-bar-line__tag--base compare-bar-line__tag--period" title="Базовий період">{{ base_label }}</span>
             <div class="compare-bar-line__track"><div class="compare-bar-line__fill compare-bar-line__fill--base" style="width: {{ item.base_pct }}%;"></div></div>
-            <span class="compare-bar-line__val">{{ format_qty(item.base) }}</span>
+            <span class="compare-bar-line__val">{{ format_qty(item.base) }}{% if item.base_plan_pct is not none %} · {{ item.base_plan_pct }}%{% elif item.base_plan_incomplete %} · неповн.{% endif %}</span>
           </div>
           <div class="compare-bar-line">
             <span class="compare-bar-line__tag compare-bar-line__tag--report compare-bar-line__tag--period" title="Період звіту">{{ report_label }}</span>
             <div class="compare-bar-line__track"><div class="compare-bar-line__fill compare-bar-line__fill--report" style="width: {{ item.report_pct }}%;"></div></div>
-            <span class="compare-bar-line__val">{{ format_qty(item.report) }}</span>
+            <span class="compare-bar-line__val">{{ format_qty(item.report) }}{% if item.report_plan_pct is not none %} · {{ item.report_plan_pct }}%{% elif item.report_plan_incomplete %} · неповн.{% endif %}</span>
           </div>
         </div>
       </div>
@@ -481,23 +511,36 @@
 {% if can_filter_managers %}
 <section class="card">
   <h2>Порівняння продажів по менеджерах: {{ report_label }} vs {{ base_label }}</h2>
+  {% if compare_plan_slice_filters %}
+  <p class="muted compare-brand-note">Виконання плану рахується по всіх продажах менеджера, без фільтрів області, міста, стенду і марки.</p>
+  {% endif %}
   <div class="table-wrap">
     <table class="table--darkhead">
       <thead>
         <tr>
           <th>Менеджер</th>
           <th>Період базовий ({{ base_label }})</th>
+          <th>План бази</th>
+          <th>% бази</th>
           <th>Період звіту ({{ report_label }})</th>
+          <th>План звіту</th>
+          <th>% звіту</th>
           <th>A − B, кв. м</th>
           <th>Δ, %</th>
         </tr>
       </thead>
       <tbody>
         {% for r in compare_managers %}
+        {% set base_plan = compare_plan_base_total if r.label == 'Разом' else compare_plan_base_by_name.get(r.label) %}
+        {% set report_plan = compare_plan_report_total if r.label == 'Разом' else compare_plan_report_by_name.get(r.label) %}
         <tr{% if r.label == 'Разом' %} class="row-total"{% endif %}>
           <td><strong>{{ r.label }}</strong></td>
           <td>{{ format_qty(r.previous) }}</td>
+          <td>{% if base_plan and base_plan.target %}{{ format_qty(base_plan.target, decimals=0) }}{% else %}—{% endif %}</td>
+          <td>{% if base_plan and base_plan.target %}{% if base_plan.plan_complete %}{{ base_plan.pct }}%{% else %}неповн.{% endif %}{% else %}—{% endif %}</td>
           <td>{{ format_qty(r.current) }}</td>
+          <td>{% if report_plan and report_plan.target %}{{ format_qty(report_plan.target, decimals=0) }}{% else %}—{% endif %}</td>
+          <td>{% if report_plan and report_plan.target %}{% if report_plan.plan_complete %}{{ report_plan.pct }}%{% else %}неповн.{% endif %}{% else %}—{% endif %}</td>
           <td>{{ format_signed_qty(r.delta) }}</td>
           <td>{{ format_signed_pct(r.pct) }}</td>
         </tr>
@@ -505,6 +548,48 @@
       </tbody>
     </table>
   </div>
+  {% if compare_plan_history and compare_plan_history.rows %}
+  <h3 class="compare-plan-history__title">Історія виконання плану</h3>
+  <p class="muted compare-plan-history__hint">План і факт по всіх продажах менеджера за {{ {'month': 'місяцями', 'quarter': 'кварталами', 'halfyear': 'півріччями', 'year': 'роками'}.get(compare_kind, 'періодами') }}, до періоду звіту включно. «неповн.» означає, що план заданий не на всі місяці періоду.</p>
+  <div class="table-wrap">
+    <table class="table--darkhead compare-plan-history">
+      <thead>
+        <tr>
+          <th>Період</th>
+          {% for name in compare_plan_history.manager_names %}
+          <th>{{ name }}</th>
+          {% endfor %}
+          <th>Разом</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in compare_plan_history.rows %}
+        <tr{% if row.label == report_label %} class="row-total"{% endif %}>
+          <td><strong>{{ row.label }}</strong></td>
+          {% for cell in row.cells %}
+          <td>
+            {% if cell.target %}
+            <span class="compare-plan-history__pct{% if cell.plan_complete and cell.pct >= 100 %} compare-plan-history__pct--done{% endif %}">{% if cell.plan_complete %}{{ cell.pct }}%{% else %}неповн.{% endif %}</span>
+            <span class="compare-plan-history__qty">{{ format_qty(cell.actual, decimals=1) }} / {{ format_qty(cell.target, decimals=0) }}</span>
+            {% else %}
+            —
+            {% endif %}
+          </td>
+          {% endfor %}
+          <td>
+            {% if row.total.target %}
+            <span class="compare-plan-history__pct{% if row.total.plan_complete and row.total.pct >= 100 %} compare-plan-history__pct--done{% endif %}">{% if row.total.plan_complete %}{{ row.total.pct }}%{% else %}неповн.{% endif %}</span>
+            <span class="compare-plan-history__qty">{{ format_qty(row.total.actual, decimals=1) }} / {{ format_qty(row.total.target, decimals=0) }}</span>
+            {% else %}
+            —
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
 </section>
 {% endif %}
 

@@ -199,6 +199,32 @@ class SaleRepository(BaseRepository):
             (int(row[0]), int(row[1])): Decimal(str(row[2])) for row in result.all()
         }
 
+    async def sum_quantity_by_manager_and_month_between(
+        self,
+        start: date,
+        end: date,
+    ) -> dict[tuple[int, int, int], Decimal]:
+        """Сума кв. м по зарахованому менеджеру і календарному місяцю."""
+        credited_id = self._credited_manager_id()
+        year_col = cast(func.extract("year", Sale.sold_at), Integer)
+        month_col = cast(func.extract("month", Sale.sold_at), Integer)
+        stmt = (
+            select(
+                credited_id,
+                year_col,
+                month_col,
+                func.coalesce(func.sum(Sale.quantity), 0),
+            )
+            .join(User, User.id == Sale.manager_id)
+            .where(Sale.sold_at >= start, Sale.sold_at < end)
+            .group_by(credited_id, year_col, month_col)
+        )
+        result = await self._session.execute(stmt)
+        return {
+            (int(row[0]), int(row[1]), int(row[2])): Decimal(str(row[3]))
+            for row in result.all()
+        }
+
     async def list_for_client_between(
         self,
         client_id: int,

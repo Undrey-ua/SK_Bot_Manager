@@ -211,10 +211,12 @@
 
 {% if section == 'sales' %}
 {% if can_filter_managers and sales_plan_progress %}
-<section class="card">
-  <h2>Виконання плану — {{ sales_plan_month_label }} {{ year }}</h2>
-  <p class="muted">План продажів (кв. м) vs факт за обраний місяць</p>
-  {% include "partials/sales_plan_bars.html" %}
+<section class="card plan-circles-card">
+  <h2>План / факт — {{ sales_plan_month_label }} {{ year }}</h2>
+  <p class="muted">Кругові діаграми плану продажів і факту за обраний місяць</p>
+  {% set plan_circle_rows = sales_plan_progress %}
+  {% set plan_circle_total = sales_plan_total %}
+  {% include "partials/sales_plan_circles.html" %}
 </section>
 {% endif %}
 {% if can_filter_managers %}
