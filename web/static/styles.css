@@ -1486,12 +1486,12 @@ form.filters.filters--panelled:has(.filters__field--region) {
 }
 
 .client-sales-by-brand td:last-child,
-.client-sales-section .table--darkhead td:nth-child(3) {
+.client-sales-section .table--darkhead td:nth-child(4) {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-.sales-ledger-table td:nth-child(4) {
+.sales-ledger-table td:nth-child(6) {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
